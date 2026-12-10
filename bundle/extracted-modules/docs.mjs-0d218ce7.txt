@@ -1,0 +1,235 @@
+#!/usr/bin/env python3
+"""drop_block_probe.py -- replay a captured conversation against the Messages API with the
+preserved thinking controls turned on, and report what the API drops and why.
+
+Dependency-free (Python 3.8+, urllib only). Credentials come from the environment:
+ANTHROPIC_API_KEY (sent as x-api-key) or ANTHROPIC_AUTH_TOKEN (sent as "Authorization: Bearer ...";
+for example the short-lived token an OAuth login provides). When both are set only the token is
+sent -- with both headers the API would use the key. This script does not print a credential
+itself. If a response repeats a credential of 8 or more characters as it was sent,
+"[credential not shown]" replaces it; a shorter, partial or re-encoded copy can still reach the
+terminal and the --json file.
+
+    python3 drop_block_probe.py capture.jsonl --yes            # replay, mode drop_block (without --yes: plan only)
+    python3 drop_block_probe.py capture.jsonl --yes --mode error   # the loud arm (expect 400s)
+    python3 drop_block_probe.py captures/ --yes                # one conversation per *.jsonl file
+    python3 drop_block_probe.py captures/ --yes --count-tokens # free first pass on the token-counting endpoint
+    python3 drop_block_probe.py capture.jsonl --dry-run        # validate the capture, send nothing
+    python3 drop_block_probe.py capture.jsonl --json out.json  # machine-readable results too
+    python3 drop_block_probe.py --self-test --model <model-id> --yes # three tiny live requests (cents); exits 1 if the check is not running
+
+First-party only: the probe speaks to the Claude API (POST /v1/messages). Captures
+taken on Amazon Bedrock or Google Cloud Vertex AI cannot be replayed here -- their request shape,
+authentication and per-model availability of the controls differ; run the account's own client
+there and read input_transformations from its responses.
+
+Use a key from the SAME organization as the capture (a dedicated key or workspace is fine; a
+capture replayed with a different organization's key is not diagnosed). Captures hold end-user
+content: keep them out of the repository, share the --json output, not the captures, after
+searching it for part of your key or token (a server can repeat a piece of one), and delete the
+captures when the work is done. Requests that replay no thinking block are skipped by default
+(they cannot fail the check); --include-no-thinking sends them too.
+
+Capture format: one request body per line, in the order the harness sent them, for ONE
+conversation (a directory holds one file per conversation). A line may also be a wrapper
+{"conversation_id": "...", "headers": {"anthropic-beta": "..."}, "request": {...}} so several
+conversations can share a file and the capture's own beta values travel with it (they are merged
+into the anthropic-beta value the probe sends).
+Assistant turns must carry the thinking blocks exactly as the API returned them (signature
+included) -- that is what the API checks. Captures taken from another organization's traffic
+cannot be replayed meaningfully: the API only diagnoses blocks your own organization created.
+
+What the probe changes on every request: the anthropic-beta value thinking-binding-controls-2026-08-01
+(plus --beta values and the capture's own), thinking.block_binding.prefix_mismatch_behavior = --mode,
+max_tokens = --max-tokens (default 16: the verdict is decided before the first output token, so the
+reply is not needed and the replay stays cheap), and stream off unless --stream. Any
+other spelling of the mismatch-behavior field found under block_binding in a capture is removed so
+that only the documented name is sent. A request with no thinking configuration is sent with {type: adaptive} (on models with preserved thinking
+that is what the API runs anyway, and the thinking configuration is outside the compared prefix); a request
+with {type: enabled}, {type: between_tools} or {type: disabled} is rewritten to adaptive for the same reason (the check
+still covers thinking already in the history when a request turns thinking off). On every
+request that declares tools the probe sets tool_choice to none (outside the compared prefix) so that no
+tool -- server-side or the harness's own -- can run during a replay; it never removes tools from the
+capture, because the tool set IS compared. temperature is set to 1 and top_p / top_k are removed (a
+thinking request rejects them). Every such change is printed as a "shaped:" note. Nothing is sent without
+--yes. --count-tokens replays against /v1/messages/count_tokens, which runs the same conversation check
+for free (a 400 in --mode error is the break signal; no input_transformations on a 200, so drops that are
+not errors -- a model switch, another account's blocks -- do not show there).
+
+Status words per turn: BREAK (a prefix-check drop or rejection), ok (replayed thinking, nothing dropped),
+none (the request replayed no thinking block, so it could not fail), model (only model-check drops: a
+model switch, not a prefix edit), WARN (a drop reason this probe does not classify), HTTP nnn / N/A
+(not evaluated). Exit status: 0 no break, 1 inconclusive, 2 at least one break -- not severity-ordered.
+
+What it records per request: HTTP status, every input_transformations entry, the
+anthropic-thinking-prefix-mismatch response header if the API sent one, request id, usage, and a
+client-side digest of the three compared parts (system, tools, and the messages before each
+replayed thinking block) so the request where a digest changed can be found without the header.
+A model_binding_mismatch entry (the current model cannot read a block another model produced -- a model
+switch, not a prefix edit) is counted apart from prefix breaks: per turn as model_drops, per conversation
+as model_drop_turns. It never makes a request fail, in either mode.
+
+Per conversation: the first request (turn) with a prefix_binding_mismatch drop, the number of NEW
+dropped blocks per request -- keyed by the dropped block's signature (or a redacted block's data),
+resolved from the body that was sent, because paths shift when history is truncated; the path is
+kept in the record -- the distinct dropped blocks in total (turns of reasoning lost), and the
+diagnosis pattern(s) seen. A request whose status is not 200, and not a 400 that says "bound to a
+different conversation", is NOT EVALUATED (a 401, a 429 that outlasted the retries, a network
+error, ...): it is reported as such, and a conversation with any unevaluated request is marked
+inconclusive and left out of the break share. A 200 whose body carries NO input_transformations
+key at all is also NOT EVALUATED: the check never saw the request (a gateway stripping the beta
+header, or a surface without the controls). So is a 200 carrying a thinking_mismatch_allowed
+entry: the probe sets thinking.block_binding on every replay and a request that sets the field
+never receives one, so the field was stripped on the way (a gateway or proxy rebuilding the
+body) and the check ran record-only. So is a 200 whose only drops are organization_binding_mismatch:
+another account produced those blocks, so they were dropped before the prefix check (a replay key
+from a different account, or a harness that moves one conversation between accounts). Exit status: 0 clean, 1 inconclusive or errors,
+2 breaks found. --json is validated before the first request and written after every request, so
+a bad path costs nothing and a crash loses nothing.
+
+Costs real money: every replayed request is billed (input tokens; the reply is capped). Use a
+small slice; --max-requests caps it; --dry-run prints an input-token estimate for the approval.
+Replaying does not run the application's own tools (the capture already holds their results), and
+server-side tools -- web search, code execution, MCP connectors -- cannot run either, because the
+probe sets tool_choice to none on every replayed request that declares tools; never remove tools
+from a capture to the same end (the tool set IS compared).
+"""
+import argparse
+import glob
+import hashlib
+import http.client
+import json
+import os
+import re
+import socket
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+# With stdout/stderr redirected to a pipe (as under a tool runner), CPython on Windows encodes with
+# the ANSI code page and errors="strict", so one character outside it (an emoji in an excerpt)
+# would abort the run mid-report. Never raise on output.
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(errors="backslashreplace")
+    except (AttributeError, ValueError):  # a non-TextIOWrapper stand-in; nothing to configure
+        pass
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+try:
+    import prefix_diff  # optional sibling: canonical form for digests and the --dry-run pair diff
+except Exception:  # pragma: no cover
+    prefix_diff = None
+
+BINDING_BETA = "thinking-binding-controls-2026-08-01"
+# Fields of a create request that the token-counting endpoint does not accept (it rejects unknown fields).
+COUNT_TOKENS_EXCLUDED = ("max_tokens", "stream", "temperature", "top_p", "top_k", "stop_sequences", "metadata",
+                         "service_tier")   # create-only fields the count endpoint rejects; everything else goes as captured
+# The public entry types in input_transformations, written as the wire examples show them. The
+# record-only entry (thinking_mismatch_allowed) is written when the beta header is present but
+# thinking.block_binding is unset; a request that sets the field never receives one, and the probe
+# sets it on every replay, so one on a replay proves the field was stripped on the way to the check.
+DROPPED_ENTRY = {"type": "thinking_dropped"}
+ALLOWED_ENTRY = {"type": "thinking_mismatch_allowed"}
+PREFIX_HEADER = "anthropic-thinking-prefix-mismatch"
+DEFAULT_BASE_URL = os.environ.get("ANTHROPIC_BASE_URL", "").strip() or "https://api.anthropic.com"
+RETRY_STATUSES = {408, 409, 429, 529, 500, 502, 503, 504}
+NOT_SHOWN = "[credential not shown]"
+# Shorter values are skipped: a placeholder key such as "x", sent to a gateway that adds the real one, would
+# match inside the response's JSON.
+MIN_HIDDEN_LENGTH = 8
+REDIRECTS = (301, 302, 303, 307, 308)
+REDIRECT_HINT = "a redirect, which this script does not follow: set --base-url to the final address"
+# The HTTP status each documented in-band SSE error type stands for: a streamed request can
+# answer 200 and then fail with an error event before message_start (the streaming form of a
+# 429/529), and the retry loop and error handling must see that as the failure it is.
+STREAM_ERROR_STATUSES = {"invalid_request_error": 400, "authentication_error": 401, "permission_error": 403,
+                         "not_found_error": 404, "request_too_large": 413, "rate_limit_error": 429,
+                         "api_error": 500, "overloaded_error": 529}
+
+
+# ----------------------------------------------------------------------------- capture loading
+
+
+def iter_lines(path):
+    with open(path, "r", encoding="utf-8") as f:
+        for n, line in enumerate(f, 1):
+            line = line.strip()
+            if line:
+                try:
+                    yield n, json.loads(line)
+                except ValueError as e:
+                    raise SystemExit("%s:%d: not valid JSON (%s)" % (path, n, e))
+
+
+def load_capture(path):
+    """Return an ordered dict conversation_id -> list of (label, body)."""
+    convs, skipped_compaction = {}, []
+    files = sorted(glob.glob(os.path.join(path, "*.jsonl"))) if os.path.isdir(path) else [path]
+    if not files:
+        raise SystemExit("no *.jsonl files under %s" % path)
+    for fpath in files:
+        base = os.path.splitext(os.path.basename(fpath))[0]
+        for n, obj in iter_lines(fpath):
+            hdrs = {}
+            if isinstance(obj, dict) and "request" in obj and isinstance(obj["request"], dict):
+                # Only the documented conversation_id groups (the same rule as
+                # prefix_diff.load_requests); a wrapper's id is a per-request stamp in some
+                # captures and a correlation key in others, so it never decides grouping.
+                cid = str(obj["conversation_id"]) if obj.get("conversation_id") else base
+                body = obj["request"]
+                hdrs = {k.lower(): v for k, v in (obj.get("headers") or {}).items()} if isinstance(obj.get("headers"), dict) else {}
+            else:
+                cid, body = base, obj
+            if not isinstance(body, dict) or "messages" not in body:
+                raise SystemExit("%s:%d is not a Messages API request body" % (fpath, n))
+            if isinstance(body.get("compaction"), dict):
+                # A compaction request (beta compact-2026-09-04; the same test as prefix_diff.is_compaction_request):
+                # replaying it would buy a summary, not test a turn, and its 200 would count as a passing turn.
+                skipped_compaction.append("%s:%d" % (os.path.basename(fpath), n))
+                continue
+            convs.setdefault(cid, []).append(("%s:%d" % (os.path.basename(fpath), n), body, hdrs))
+    if skipped_compaction:
+        sys.stderr.write("skipped %d compaction request(s) (top-level compaction field), not conversation turns: %s\n"
+                         % (len(skipped_compaction), ", ".join(skipped_compaction)))
+    return convs
+
+
+def count_thinking(body):
+    n = 0
+    for m in body.get("messages", []):
+        c = m.get("content")
+        if isinstance(c, list):
+            n += sum(1 for b in c if isinstance(b, dict) and b.get("type") in ("thinking", "redacted_thinking"))
+    return n
+
+
+def estimate_input_tokens(body):
+    """Rough input-token estimate for an approval number: JSON bytes / 4 (images excluded)."""
+    slim = json.loads(json.dumps(body))
+    for m in slim.get("messages", []):
+        if isinstance(m.get("content"), list):
+            for b in m["content"]:
+                if isinstance(b, dict) and b.get("type") in ("image", "document") and isinstance(b.get("source"), dict):
+                    b["source"] = {"type": b["source"].get("type")}
+    return len(json.dumps(slim)) // 4
+
+
+def resolve_block(body, path):
+    """messages.{i}.content.{j} -> the block in the body that was sent, or None."""
+    try:
+        parts = path.split(".")
+        if parts[0] != "messages" or parts[2] != "content":
+            return None
+        m = body["messages"][int(parts[1])]
+        c = m.get("content")
+        return c[int(parts[3])] if isinstance(c, list) else None
+    except (KeyError, IndexError, ValueError, TypeError):
+        return None
+
+
+def block_key(block, path):
+    """Stable identity of a thinking block across requests: its signature (thinking) or data
+    (redacted_thinking); the path only as a last

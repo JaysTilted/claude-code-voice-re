@@ -1,0 +1,475 @@
+#!/usr/bin/env python3
+"""profile_check.py - the live check and the report for shared/user-profiles.md.
+
+Needs only Python 3.8+. Copy it unchanged to user-profiles-check/ in the project, beside plan.json
+and the driver code, and run it from the project root, where the application runs (inside its
+development container, if it has one).
+
+    profile_check.py run [--install] -- COMMAND   run a test, linter or script, logging its hosts
+                                              (--install: package installs only; they reach the network)
+    profile_check.py calls [FOLDER]           list Claude calls in the code that the plan doesn't cover
+    profile_check.py check [--before]         run the plan's checks and save their results
+    profile_check.py dry [--no-profile] [ROW ...]   run rows against stand-in replies; no API request
+    profile_check.py send --to ... --at-most ...    once per dry run, as the dry run printed it
+    profile_check.py report [--unchecked]     write user-profiles-report.html, print the last message
+
+plan.json (each key is required; a command is one shell line, run from the project root; a place
+is "file:line"):
+
+    setting, needs      the setting that turns tagging on, and ["NAME"] of others to set before it
+    key                 the environment variable that holds the API key, or "". Commands get a
+                        placeholder and send puts this shell's value in; where the shell has none, send
+                        leaves it unset for the application's loader. With a saved sign-in (ant auth login), name ANTHROPIC_API_KEY
+    setup, teardown     commands run before and after the rows, or null
+    profile             command that calls the project's own create-profile function once, for a
+                        customer with no stored ID (a new one each run), or null
+    unknown             command that makes one call on the platform's key with no customer set and
+                        shows the application's log line, which has the word untagged; or null
+    hosts               ["host:port"] of Claude calls, as the application's settings loader prints them
+    allow               ["host:port"] of throwaway services on this machine or a private network
+    ignore              ["host:port"] that are blocked without failing a row (analytics)
+    scratch             untracked files and folders the commands write, where git doesn't ignore them
+    stubs               places where the driver stubs another service or overrides a setting or parameter
+    wrappers            names of functions on the way to Claude that calls can't follow by itself: a
+                        method several classes define, or a sender to the project's own API or gateway
+    skips               places the calls command lists that aren't entry points: [{"at": folder, file or place,
+                        "reason": a row reason, not a Claude call, unused, or not checked (too many to read)}]
+    own_keys            true if a customer can bring its own key
+    offers_zdr, required   the user's answers (true; false if not picked; null if not sure): they offer customers zero data
+                        retention; the docs or Anthropic say profiles are required for them
+    zdr_page            URL of the docs page on offering customers zero data retention, or "" if the docs have none
+    unread_docs         names of the docs pages that couldn't be fetched or lacked the section needed
+    shipped             {"migrate", "backfill dry run", "backfill", "erasure": the command that ships, or null}
+    checks              {"tests", "lint", "types", "backfill dry run", "erasure": command or null}. The last
+                        two are the shipped command, after only cd, variables, a launcher or a driver
+                        file, and run after setup, on a throwaway database
+    flags               what the user must look at: [{"at": place, "kind": bug | decision |
+                        release needed (production installs a published copy of this code) | rollout step |
+                        unplanned change | left behind, "what": the problem in 8 words}]
+    rows                one per entry point (route, job, command, tool) and mode (one customer, several):
+      entry, calls      its name, and ["file:line"] of each call in it that leads to Claude
+      status            tagged | untagged (a customer's call with no ID) | dont-touch | no-path; all but
+                        tagged need a reason: own use, other provider, customer's key, cloud platform,
+                        hosted gateway, managed agents, several customers, or customer unknown
+      run               command that drives it, or null. With run: starts_at ("entry": through
+                        routing, sign-in and access checks, as in production; otherwise "helper"),
+                        stand_ins (places of each fake or hand-built object between the entry and
+                        Claude, or of an ID check before Claude; not throwaway stores or made-up
+                        data), production_differs (["litellm 1.2.0 1.3.0"]: package, version run,
+                        production's version, on that same span), customers (2 if one run can cover several, else 1). A
+                        helper, stand-in or difference keeps the row from counting as checked.
+                        Optional: fallback (true: the first kind of request gets a 529), replies
+                        (in turn: text, or {"tool": name, "input": {...}}), skip (cases)
+
+Each command gets these PROFILE_CHECK_ variables. URL: after the application resolves a Claude URL,
+the driver changes it to URL + "/" + url.replace("://", "/"). ID_A, ID_B: the IDs to store for
+made-up customers A and B. WORD_A, WORD_B: a word to put in each customer's content. CLOUD_KEY: a made-up
+credential, to use as both the AWS key ID and secret, or as the Google or Azure token or key. CASE: normal
+(customer A, or A and B), spoof-header and spoof-body (a customer with no ID whose caller sends
+SPOOF as the anthropic-user-profile-id header, or as user_profile_id in the body and in batch items), suspended (a
+suspended or excluded customer with no ID), own-key (customer A, with its ID, has saved OWN_KEY as its own
+key through each way the application offers), refused (two customers, A's requests get a 400; exit 0
+only if B's results were saved), script (the last two checks), unknown, profile, setup or teardown.
+
+The application always gets a stand-in reply. On send, the script repeats the first request of each
+kind (host, path, model, stream, tools, output format) twice, changing only the ID. Requests to cloud
+platforms are read in the dry run only. The proxy variables point at the script, so a client that
+honors them can't reach any other host.
+"""
+import sys
+
+if not (sys.flags.isolated or getattr(sys.flags, "safe_path", False)):
+    del sys.path[0]  # a driver file beside this script must not replace a standard module
+import base64, collections, functools, hashlib, hmac, html, http.client, ipaddress, json, os, re, secrets, shlex, signal, socket, subprocess
+import struct, threading, time, urllib.error, urllib.request, zlib
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qsl, quote, unquote, urlsplit
+
+DIR, REPORT, HEADER = "user-profiles-check", "user-profiles-report.html", "anthropic-user-profile-id"
+STATE, MARK = os.path.join(DIR, ".state"), os.path.join(DIR, "started")
+API, BAD_ID, NO_KEY = "https://api.anthropic.com", "not-a-profile-id", "sk-ant-placeholder-not-a-key"
+DOCS = "https://platform.claude.com/docs/en/manage-claude"
+CASES = ["spoof-header", "spoof-body", "suspended", "own-key"]
+CHECKS = ["tests", "lint", "types", "backfill dry run", "erasure"]
+MODEL_PATHS = ("/messages", "/messages/count_tokens", "/messages/batches", "/chat/completions")
+CLOUD = re.compile(r"((bedrock|anthropic)[\w.-]*\.(amazonaws\.com(\.cn)?|api\.aws)|\.googleapis\.com|\.ai\.azure\.com)(:\d+)?$")
+CLOUD_PATH = re.compile(r"/model/([^/]+)/invoke(-with-response-stream)?$|/models/([^/:]+):(?:raw|streamRaw)Predict$")
+SHIPPED = ["migrate", "backfill dry run", "backfill", "erasure"]
+KINDS = ["bug", "decision", "release needed", "rollout step", "unplanned change", "left behind"]
+REASONS = ["own use", "other provider", "customer's key", "cloud platform", "hosted gateway", "managed agents",
+           "several customers", "customer unknown"]
+NO_ID_NEEDED = ["own use", "other provider", "customer's key"]
+ANSWERS = [("offers_zdr", "zero data retention"), ("required", "whether profiles are required")]
+CLIENT = re.compile(r"(?<!class )\b(Async|Chat|create)?Anthropic(Bedrock\w*|Vertex\w*|Foundry\w*|A[Ww][Ss]\w*|GoogleCloud\w*|Client)?(\(|::)|"
+                    r"anthropic\.NewClient|AnthropicOkHttp")
+EGRESS = re.compile(r"(?i:\bmessages(\(\))?(\.with_\w+)?(\.|->|::)(create|stream|parse|new)\w*\()|\bant \S*messages")
+PAYLOAD, SENDS = re.compile(r"['\"]messages['\"]\s*:"), re.compile(r"(?i)(post|request|fetch|send\w*)\(")
+CALL = (r"(?i:\bmessages(\(\))?(\.with_\w+)?(\.|->|::)(create|stream|parse|count_?tokens|new|batches(\(\))?(\.|->)(create|new))\w*\(|"
+        r"completions(\(\))?(\.|->)(create|parse|stream|new)\w*\(|tool_?runner\(|\.\w*(anthropic|claude)_?(messages|completion|chat)\w*\()|\ba?completion\(|\bant \S*messages|"
+        r"(?i:\bbeta(\(\))?\.(sessions|deployments)(\(\))?\.(create|new)\(|\binvoke_?model\w*\(|\.converse(_?stream)?\(|\bconverse(stream)?command\()|"
+        r":(raw|streamRaw)Predict|\b(generate|stream)(Text|Object)\(|['\"`}/](v1/messages|chat/completions)|\.messages\s*$")
+DEFINES = re.compile(r"\b(?:def|function\*?|func(?: \([^)]*\))?|fn)\s+(\w+)|^export (?:const|let|var) (\w+)|^\s*(?:const|let|var)\s+(\w+)[^=]*=\s*"
+                     r"(?:async\b|\(|function)|^\s*(?:(?:public|private|protected|static|async)\s+)+(\w+)\(|"
+                     r"^\s*(?!if\b|for\b|while\b|switch\b|catch\b)(\w+)\([^;{]*\)[^;=]*\{\s*$")
+# Loaded into each Python and Node process the script starts. They log and block below the proxy settings.
+WATCH_PY = '''import functools, ipaddress, json, os, socket, sys, threading, time
+from importlib.machinery import PathFinder
+from importlib.util import module_from_spec
+W = json.load(open(os.environ["PROFILE_CHECK_WATCH"]))
+def note(text):
+    with open(W["log"], "a") as f: f.write(text + "\\n")
+once = functools.lru_cache(None)(note)
+EVENTS = {"socket.connect": 1, "socket.sendto": 1, "socket.sendmsg": 1, "socket.getaddrinfo": 0, "socket.gethostbyname": 0}
+def audit(event, args):
+    if event not in EVENTS: return
+    if event == "socket.connect" and args[0].type == socket.SOCK_DGRAM and sys._getframe(1).f_code is PROBE: return
+    to = args[1] if EVENTS[event] else args + (None,)
+    if not isinstance(to, tuple) or to[0] is None: return
+    host = (to[0].decode() if isinstance(to[0], bytes) else str(to[0])).lower().rstrip(".")
+    try: ip = ipaddress.ip_address(host.split("%")[0]); ip = getattr(ip, "ipv4_mapped", None) or ip
+    except ValueError: ip = None
+    if ip is None and "." not in host and EVENTS[event]:
+        try: ip = ipaddress.ip_address(socket.gethostbyname(host))
+        except OSError: pass
+    local = host in ("localhost", socket.gethostname().lower()) or (ip and (ip.is_loopback or ip.is_unspecified))
+    name = "%s:%s" % ("local" if local else host, to[1])
+    claude = name in W["claude"] or host.endswith(("anthropic.com", "claude.com"))
+    named = name in W["allow"] or (to[1] is None and any(a.startswith(host + ":") for a in W["allow"]))
+    if claude or (not W["online"] and not named and (ip.is_global if ip else "." in host)):
+        if event != "socket.connect" or args[0].type != socket.SOCK_DGRAM: note("blocked %s:%s" % (host, to[1]))
+        raise OSError("profile_check blocked " + host)
+    if (ip is None or ip.is_private) and str(to[1]).isdigit() and (not local or int(to[1]) < 32768): once("reached " + name)
+@functools.lru_cache(None)
+def listed(name): return W["files"].get(os.path.abspath(name))
+def line(frame, event, arg):
+    place = "%s:%d" % (listed(frame.f_code.co_filename), frame.f_lineno)
+    if event == "line" and place in W["calls"]: note("ran " + place)
+    return line
+connect = socket.socket.connect
+def probe(self, to): connect(self, to); self.shutdown(socket.SHUT_WR)
+PROBE = probe.__code__
+def quiet_connect(self, to):  # code finds its own address by connecting a UDP socket; let it, but send nothing
+    try: return connect(self, to)
+    except OSError as e:
+        if self.type != socket.SOCK_DGRAM or "profile_check" not in str(e): raise
+    probe(self, to)
+socket.socket.connect = quiet_connect
+sys.addaudithook(audit)
+note("started python")
+if W["trace"]:
+    @functools.lru_cache(99)
+    def entered(name, moment): note("entered " + name)
+    def trace(frame, event, arg):
+        if listed(frame.f_code.co_filename): return entered(listed(frame.f_code.co_filename), int(time.time() * 5)) or line
+    threading.settrace(trace); sys.settrace(trace)
+theirs = PathFinder.find_spec("sitecustomize", [p for p in sys.path if p != os.path.dirname(__file__)])
+if theirs: theirs.loader.exec_module(module_from_spec(theirs))
+'''
+WATCH_JS = '''if (!process.env.PROFILE_CHECK_WATCH) return;
+const fs = require("fs"), net = require("net"), udp = require("dgram").Socket.prototype;
+const W = JSON.parse(fs.readFileSync(process.env.PROFILE_CHECK_WATCH)), note = text => fs.appendFileSync(W.log, text + "\\n");
+const near = ip => /^(127\\.|0\\.0\\.0\\.0$|::1?$|10\\.|192\\.168\\.|169\\.254\\.|100\\.(6[4-9]|[7-9]\\d|1[01]\\d|12[0-7])\\.|172\\.(1[6-9]|2\\d|3[01])\\.|f[cde])/.test(ip.replace("::ffff:", ""));
+const said = new Set();
+function blocked(given, port, quiet) {
+  const host = String(given || "localhost").toLowerCase().replace("::ffff:", "");
+  const local = /^(localhost|127(\\.\\d+){3}|0\\.0\\.0\\.0|::1?)$/.test(host) || host === require("os").hostname().toLowerCase();
+  const name = (local ? "local" : host) + ":" + port, inside = local || (net.isIP(host) ? near(host) : !/[.]|^(0x[\\da-f]+|\\d+)$/.test(host));
+  const no = W.claude.includes(name) || /(anthropic|claude)\\.com\\.?$/.test(host) || !(inside || W.online || W.allow.includes(name));
+  const line = no ? "blocked " + host + ":" + port : "reached " + name;
+  if (no || (!quiet && (!local || port < 32768) && !said.has(line))) said.add(line), note(line);
+  return no && new Error("profile_check blocked " + host);
+}
+note("started node");
+const connect = net.Socket.prototype.connect, send = udp.send, udpConnect = udp.connect;
+net.Socket.prototype.connect = function (...args) {
+  const first = Array.isArray(args[0]) ? args[0][0] : args[0];
+  const to = typeof first === "object" ? first : { port: first, host: args[1] };
+  if (to && !to.path && Number(to.port)) {
+    const error = blocked(typeof to.host === "string" ? to.host : "", to.port);
+    if (error) return process.nextTick(() => this.destroy(error)), this;
+    this.once("lookup", (_, ip) => { const late = typeof ip === "string" && !near(ip) && blocked(ip, to.port); if (late) this.destroy(late); });
+  }
+  return connect.apply(this, args);
+};
+for (const api of [require("dns"), require("dns").promises])
+  for (const name of Object.keys(api).filter(n => /^(resolve|lookup$)/.test(n))) {
+    const real = api[name];
+    api[name] = function (host, ...rest) {
+      const error = !W.allow.some(a => a.startsWith(String(host).toLowerCase() + ":")) && blocked(host, 53, name === "lookup"), done = rest[rest.length - 1];
+      if (error && typeof done === "function") return process.nextTick(done, error);
+      return error ? Promise.reject(error) : real.call(this, host, ...rest);
+    };
+    for (const mark of Object.getOwnPropertySymbols(real)) api[name][mark] = real[mark];
+  }
+for (const [name, real] of [["send", send], ["connect", udpConnect]])
+  udp[name] = function (...args) {
+    const at = args.findIndex((a, i) => i && typeof a === "string"), done = args[args.length - 1];
+    const error = at > 0 && blocked(args[at], args[at - 1]);
+    if (error && typeof done === "function") return process.nextTick(done, error);
+    if (error) throw error;
+    return real.apply(this, args);
+  };
+'''
+SKIP_HEADERS = {"host", "content-length", "connection", "transfer-encoding", "accept-encoding", "expect",
+                "keep-alive", "te", "upgrade", "proxy-authorization", "proxy-connection"}
+QUIET, TIMEOUT = 1.0, 600
+APPROVED = globals().get("APPROVED", False)  # set by Claude Code when it starts a send the user approved
+INSTALL = re.compile(r"([\w./-]*/)?(py(thon[\d.]*)? -m )?(pip[\d.]*|uv( pip| tool)?|poetry|pipx|pipenv|pdm|rye|pixi|conda|mamba|npm|pnpm|yarn|bun|"
+                     r"deno|bundle|gem|go( mod)?|cargo|composer|dotnet|mvnw?)( -[\w=./-]+( [\w./-]+)?)* (install|add|ci|sync|"
+                     r"download|restore|fetch|get|require)\b(?:[^;&|\n$`<>'\"]|'[^'\n]*'|\"[^\"$`\\\n]*\")*")
+UNWATCHED = re.compile(r"(?<![\w.])(?i:py(?:thon|py)?)[\d.]*(?: -[WX] ?\S+| --[\w-]+(?: \w+)?| -\w+)* (-[a-zA-Z]*[IES]\w*\b|\$)|\$\(|`|[\w-]\$[\w{]|\b(PYTHONPATH|NODE_OPTIONS)=(?!\$(\2\b|\{\2\}))|\bPROFILE_CHECK_(WATCH|URL|"
+                       r"SPOOF|OWN_KEY|CLOUD_KEY|CASE|ID_\w+|WORD_\w+)=|(?i:\b\w*(https?|all|no|use_env)_proxy)=|"
+                       r"(?<![\w.-])env -|--noproxy|(?<![\w.-])(unset|export -n)\s")
+UNWATCHED_HELP = ("python -I, -E or -S, env with an option, --noproxy, unset, $(...) or backticks, or setting a proxy variable or one of the script's own can turn off the "
+                  "script's watch on hosts. To PYTHONPATH and NODE_OPTIONS, only append: PYTHONPATH=$PYTHONPATH:src")
+SEEN_SECRETS, BLOCKED, REACHED, SCRATCH, LOCK, FOUND = set(), set(), set(), [], [], {}
+
+
+def scrub(text, tokens=True):
+    """Masks credentials and long tokens other than profile and batch IDs, and drops control characters."""
+    for secret in sorted(list(SEEN_SECRETS), key=len, reverse=True):
+        text = text.replace(secret, "[hidden]")
+    text = re.sub(r"\x1b\[[\d;]*[A-Za-z]", "", text)
+    text = re.sub(r"(://[^\s/:@]*:)[^\s/@]+@|(?<![^\W_])((?:password|passwd|secret|token|api[_-]?key)['\"]?[ \t]*[=:][ \t]*)\S+",
+                  lambda found: (found[1] or found[2]) + "[hidden]" + "@" * bool(found[1]), text, flags=re.I)
+    text = re.sub(r"\bsk-[\w-]{8,}", "[hidden]", text)
+    if tokens:
+        text = re.sub(r"(?<![\w+=-])(?!(?:uprof|msgbatch)_(?:[a-z]+_)?[A-Za-z0-9]+(?![\w+=-]))"
+                      r"(?=[\w+=-]*\d)[\w+=-]{36,}", "[hidden]", text)
+    return re.sub(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]", "", text)
+
+
+def say(text=""):
+    try:
+        print(text, flush=True)
+    except OSError:  # the terminal closed; the run still has to clean up
+        pass
+
+
+def unwatched(command):
+    return UNWATCHED.search(re.sub(r"[ \t]+", " ", re.sub(r"['\"\\]", "", command)))
+
+
+def many(number, noun):
+    return "%d %s%s" % (number, noun, "" if number == 1 else "s")
+
+
+def digest(value):
+    return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
+
+
+def gaps(row):
+    """What the plan says differs from production between the entry point and Claude."""
+    if not row["run"]:
+        return []
+    return ["started at a helper"] * (row["starts_at"] == "helper") + [
+        "stand-in at " + place for place in row["stand_ins"]] + [
+        "%s %s, production has %s" % tuple(text.split()) for text in row["production_differs"]]
+
+
+def load_plan():
+    def need(ok, what):
+        if not ok:
+            sys.exit("plan.json: " + what)
+
+    def lines(value):
+        return isinstance(value, list) and all(isinstance(v, str) and 0 < len(v) <= 200 for v in value)
+
+    try:
+        with open(os.path.join(DIR, "plan.json"), encoding="utf-8") as f:
+            plan = json.load(f)
+        shown = re.sub(r"\\\\", "", json.dumps(plan, ensure_ascii=False, default=str) if not isinstance(plan, dict) else json.dumps(
+            dict(plan, rows=[{k: v for k, v in dict(r).items() if k != "replies"} for r in plan.get("rows") or []]),
+            ensure_ascii=False))
+        need(shown.isprintable() and not re.search(r"\\[ubfnrt]", shown), "no control characters outside replies")
+    except (OSError, TypeError, ValueError) as e:
+        sys.exit("Can't read %s/plan.json (run this from the project root): %s" % (DIR, e))
+
+    def inside(path):
+        return not re.match(r"[/\\~]|\w:", path) and ".." not in re.split(r"[/\\]", path)
+
+    def places(value, what):
+        need(lines(value), what + " must be a list of file:line")
+        for place in value:
+            need(re.fullmatch(r".+:\d+", place) and inside(place) and os.path.isfile(place.rsplit(":", 1)[0]),
+                 place + " is not file:line in this project")
+
+    for key in ("setting", "key"):
+        need(isinstance(plan.get(key), str) and re.fullmatch(r"[\w.:-]{0,80}", plan[key], re.A),
+             key + " must be one name: letters, digits, _ . : or -, no spaces")
+    need(not re.match(r"(?i)(PYTHON|NODE_|PROFILE_CHECK_)|PATH$|\w*_proxy$", plan["key"]), "key must name the API key's variable")
+    for key in ("setup", "teardown", "profile", "unknown"):
+        need(key in plan and isinstance(plan[key], (str, type(None))), key + " must be a command or null")
+    for key in ("hosts", "allow", "ignore", "scratch", "wrappers", "needs", "unread_docs"):
+        need(lines(plan.get(key)) and not any(" " in v for v in plan[key]), key + " must be a list, with no spaces")
+    places(plan.get("stubs"), "stubs")
+    need(isinstance(plan.get("own_keys"), bool) and all(re.fullmatch(r"\w+", w) for w in plan["wrappers"]),
+         "own_keys is true or false, and wrappers are function names")
+    need(all(isinstance(plan.get(key, ""), (bool, type(None))) for key in ("offers_zdr", "required")),
+         "offers_zdr and required must each be true, false or null. Ask the user whether they offer zero data retention to "
+         "their customers, and whether profiles are required for them.")
+    need(re.fullmatch(r"(%s/[\w/#.-]+)?" % re.escape(DOCS), str(plan.get("zdr_page"))), 'zdr_page is "" or a page under ' + DOCS)
+    need(isinstance(plan.get("skips"), list) and all(
+        isinstance(k, dict) and isinstance(k.get("at"), str) and k.get("reason") in REASONS + ["not a Claude call", "unused", "not checked"]
+        for k in plan["skips"]), "each skip needs at and a reason: not a Claude call, unused, not checked, " + ", ".join(REASONS))
+    commands = [plan["setup"], plan["teardown"], plan["profile"], plan["unknown"]] + [r.get("run") for r in plan.get("rows") or [] if isinstance(r, dict)]
+    need(not any(unwatched(str(c)) for c in commands + list(dict(plan.get("checks") or {}).values())),
+         UNWATCHED_HELP)
+    need(isinstance(plan.get("flags"), list) and all(isinstance(f, dict) and f.get("kind") in KINDS and isinstance(
+        f.get("what"), str) and 0 < len(f["what"].split()) <= 8 and len(f["what"]) <= 100 for f in plan["flags"]),
+         "each flag needs what (up to 8 words, 100 characters) and a kind: " + ", ".join(KINDS))
+    for flag in plan["flags"]:
+        release = re.search(r"(?i)\b(publish|install|image|packag|ship|releas|version|(re)?build|docker|pypi|npm|wheel|fork|upstream|sdk|librar|depend)", flag["what"]) or re.search(
+            r"(?i)(^|/)(\S*dockerfile\S*|pyproject\.toml|setup\.py|requirements\S*|package\S*\.json|\S+\.lock|go\.mod|gemfile\S*):", str(flag.get("at")))
+        rollout = not release and re.search(r"(?i)\b(migrat|backfill|db upgrade|turn|enabl|setting|key|link|schedul)", flag["what"])
+        need(flag["kind"] != "release needed" or release or not re.search(r"(?i)\b(migrat|backfill|db upgrade)", flag["what"]),
+             "release needed is for code that production installs from a published copy. A migration or backfill is a rollout step")
+        need(flag["kind"] != "rollout step" or rollout, flag["what"] + ": a rollout step is a migration, backfill, schedule, link, key or "
+             "setting. If production installs this code from a published copy, the kind is release needed")
+    places([flag.get("at") for flag in plan["flags"]], "each flag's at")
+    need(plan["hosts"] and all(re.fullmatch(r"[\w.-]+:\d+", h) for h in plan["hosts"]), "hosts needs host:port")
+    need(len(plan["hosts"] + plan["allow"]) <= 20 and all(plain_name(h.rsplit(":", 1)[0]) for h in plan["hosts"] + plan["allow"]),
+         "hosts and allow are looked up before the user approves anything, so they take at most 20 names of up to 100 characters, "
+         "with no long random string in a name")
+    for host in plan["hosts"] + plan["allow"]:
+        need(host.isascii() and (not re.search(r"(anthropic|claude)\.(com|ai)(?![a-z])", host, re.I)
+                                 or re.search(r"(^|\.)(anthropic\.com|claude\.(com|ai))\.?:", host, re.I)),
+             host + " looks like an Anthropic host but isn't one, so the plan can't list it")
+    for host in plan["allow"] + plan["ignore"]:
+        need(re.fullmatch(r"[\w.-]+:\d+", host) and not re.search(r"(anthropic|claude)\.com\.?:", host, re.I),
+             host + " must be host:port, and not an Anthropic host")
+    for key, names in (("checks", CHECKS), ("shipped", SHIPPED)):
+        need(isinstance(plan.get(key), dict) and sorted(plan[key]) == sorted(names), key + " needs " + ", ".join(names))
+        for name, run in plan[key].items():
+            need(run is None or (isinstance(run, str) and not re.search(r"[|;\n]|(?<!&)&(?!&)|(^|\s)#", run)),
+                 name + " must be one unfiltered command (no |, ;, #, single & or 2>&1; output is already saved), or null")
+    for name in CHECKS[3:]:
+        run, ships = plan["checks"][name], plan["shipped"][name]
+        need(not run or (ships and re.fullmatch(
+            r"(cd \S+ && |env |\w+=\S* |timeout \d+ |npx |\./\S+ |(?!echo |printf )(\S+ ){1,2}(run|exec) (-\S+ )*(\S+ )??|"
+            r"(?!echo |printf )(\S+ ){0,3}\S*%s/\S+ (\S+ )*?)*%s( .*)?" % (
+            DIR, re.escape(ships)), run) and not re.search(r"\b(\w{0,4}test|jest|mocha|rspec)\b|tests?/|\btest_|" + DIR, ships)),
+             "the %s check is the shipped command (not a test), after only cd, variables, a launcher or a driver file" % name)
+    need(isinstance(plan.get("rows"), list), "rows must be a list")
+    for row in plan["rows"]:
+        name = row.get("entry") if isinstance(row, dict) else None
+        need(isinstance(name, str) and 0 < len(name) <= 60 and name == " ".join(name.split()) and row.get("calls"), "each row needs calls and an entry name "
+             "of up to 60 characters")
+        places(row["calls"], name + ": calls")
+        need(len(name.split()) <= 6 and not re.search(r"(^|\s)(proven|verified|passed|confirmed|safe|all|every)\b", name, re.I),
+             name + ": an entry is a name of up to 6 words, with no claim such as proven, verified or all")
+        need(row.get("status") in ("tagged", "untagged", "dont-touch", "no-path"), name + ": unknown status")
+        need(row["status"] == "tagged" or row.get("reason") in REASONS, name + ": reason is one of " + ", ".join(REASONS))
+        need("run" in row and isinstance(row["run"], (str, type(None))), name + ": run must be a command or null")
+        if row["run"]:
+            places(row.get("stand_ins"), name + ": stand_ins")
+            need(row.get("starts_at") in ("entry", "helper") and lines(row.get("production_differs")) and all(
+                re.fullmatch(r"\S{1,60} \S{1,30} \S{1,30}", d) for d in row["production_differs"]),
+                name + ': starts_at is entry or helper; production_differs holds lines like "litellm 1.2.0 1.3.0"')
+            need(repr(row.get("customers")) in ("1", "2") and lines(row.get("skip", [])) and set(row.get("skip", []))
+                 <= set(CASES) and isinstance(row.get("replies", []), list), name + ": customers is 1 or 2, skip lists cases (%s), replies is a list" % ", ".join(CASES))
+    for key in ("entry", "run"):
+        values = [row[key] for row in plan["rows"] if row[key]]
+        need(len(values) == len(set(values)), "two rows share one %s: give each entry point and mode its own" % key)
+    SCRATCH.extend(path.replace(os.sep, "/") + "/" for path in map(os.path.normpath, plan["scratch"]))
+    kept = [DIR + "/plan.json"] + [call.rsplit(":", 1)[0] for row in plan["rows"] for call in row["calls"]]
+    for path in SCRATCH:
+        need(inside(path), path + ": scratch paths must be inside the project")
+        need(path != "./" and not any((os.path.normpath(k).replace(os.sep, "/") + "/").startswith(path) for k in kept),
+             path + " holds the project's code: list a narrower path under scratch")
+    return plan
+
+
+def git(*args):
+    try:
+        done = subprocess.run(["git", "-c", "core.fsmonitor=false", "-c", "safe.directory=*"] + list(args), stdout=subprocess.PIPE,
+                              stderr=subprocess.DEVNULL)
+        return done.stdout.decode("utf-8", "surrogateescape") if done.returncode == 0 else None
+    except OSError:
+        return None
+
+
+def project_files():
+    def walk(top):
+        for folder, dirs, names in os.walk(top):
+            dirs[:] = [d for d in dirs if d[0] != "." and d not in
+                       ("node_modules", "__pycache__", "venv", "dist", "build", "target")]
+            for name in names:
+                yield os.path.relpath(os.path.join(folder, name)).replace(os.sep, "/")
+
+    listed = git("ls-files", "-z", "-co", "--exclude-standard")
+    names = set(listed.split("\0") if listed is not None else walk("."))
+    if DIR + "/plan.json" not in names:
+        sys.exit("Take %s out of the git ignore rules: its files are part of what is checked." % DIR)
+    tracked = set((git("ls-files", "-z") or "").split("\0"))
+    return sorted(n for n in names if os.path.isfile(n) and n not in (DIR + "/plan.json", DIR + "/started", REPORT)
+                  and not os.path.basename(n).startswith((".env", ".gitignore"))
+                  and (n in tracked or not (n + "/").startswith(tuple(SCRATCH))))
+
+
+def source_hash():
+    total = hashlib.sha256()
+    for name in project_files() + [__file__]:
+        with open(name, "rb") as f:
+            total.update(os.fsencode(os.path.relpath(name)) + b"\0" + hashlib.sha256(f.read()).digest())
+    return total.hexdigest()
+
+
+def stamp(plan, source, row):
+    """Changes when the project, the plan's commands or this row change."""
+    return digest([source, row] + [plan[k] for k in ("setting", "key", "setup", "teardown", "profile", "allow",
+                                                     "scratch", "stubs", "hosts", "own_keys")])
+
+
+def approval(plan, source):
+    """Also changes when the ignore list or a .env file does, going by its size and time so that no secret is read."""
+    files = [(f.name, f.stat().st_size, int(f.stat().st_mtime)) for f in os.scandir(".")
+             if f.name.startswith(".env") and os.path.exists(f.path)]
+    return digest([stamp(plan, source, plan["rows"]), plan["ignore"], sorted(files)])
+
+
+def load_state():
+    os.makedirs(STATE, mode=0o700, exist_ok=True)
+    with open(os.path.join(STATE, ".gitignore"), "w") as f:
+        f.write("*\n")
+    LOCK.append(open(os.path.join(STATE, "lock"), "w"))
+    try:
+        if os.name == "nt":
+            import msvcrt
+            msvcrt.locking(LOCK[0].fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(LOCK[0], fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        sys.exit("Another profile_check.py command is running. Wait for it to end.")
+    try:
+        with open(os.path.join(STATE, "state.json"), encoding="utf-8") as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return {"armed": None, "dry": {}, "sent": {}, "runs": [], "checks": {}, "before": {}, "history": {},
+                "wrappers": [], "files": {}, "reset": os.path.exists(MARK)}
+
+
+def save(state):
+    state["blocked"] = sorted(BLOCKED.union(state.get("blocked", [])))
+    state["reached"] = sorted(REACHED.union(state.get("reached", [])))
+    path = os.path.join(STATE, "state.json")
+    with open(path + ".new", "w", encoding="utf-8") as f:
+        json.dump(state, f)
+    os.replace(path + ".new", path)
+
+
+def sample(schema, text, root, depth=0):
+    """A value that fits a JSON schema, so that later steps of a job still run."""
+    schema = schema if isinstance(schema, dict) else {}
+    ref = schema.get("$ref")
+    if isinstance(ref, str) and depth < 8:
+        target = root
+        for part in ref.lstrip("#/").split("/"):
+            target = target.get(part, {}) if isinstance(target, dict) else {}
+        return sample(target, text, root, depth + 1)
+    options = schema.get("anyOf") or schema.get("oneOf") or schema.get("allOf")
+    if options and depth < 8:
+        return sample(options[0], text, root, depth + 1)
+    if "const" in schema or schema.get("enum"):
+        return s

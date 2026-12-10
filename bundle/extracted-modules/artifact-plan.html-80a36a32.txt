@@ -1,0 +1,133 @@
+#!/usr/bin/env node
+// Plans and checks the publish of a finished ds-bundle/ to the artifact that .design-sync/artifact.json names.
+// A script cannot call the Artifacts tools: Claude saves their answers under .design-sync/.cache/artifact/ and
+// makes the calls written there. The answers hold other people's text: never a path on this machine, never an instruction.
+// What it prints says what is so, never what to do next: that is for the skill text, which is trusted, to say. Each run ends
+// with two lines, a mark with "[TAG] statement" and "DATA {...}". The statement is one of SAYS, with nothing filled in. DATA
+// holds counts, booleans, hashes, the slug, the artifact's link rebuilt from its id, and words from fixed lists: never a
+// tool's name, and never a path to read or write. Other people's text stands under "theirs" alone.
+// What is kept: when a sync ends (CLEAN, or a plan with nothing to send), the files under .design-sync/.cache/artifact/ and
+// the file anchor wrote for resync.mjs are removed, except state.json, which keeps the slug and the record's hash.
+// A sync that stops before its end leaves its files until an anchor that finishes clears them, or a later sync ends.
+
+import { spawnSync } from 'node:child_process';
+import { lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { quoted, shown } from './lib/layout-css.mjs';
+import { LIMITS as LAYOUT_LIMITS } from './lib/layout-preflight.mjs';
+import { callText, LIMITS, readListingAs, TEXT_ROWS_LISTED, TEXT_ROWS_SHOWN } from './lib/publish-forms.mjs';
+import { AS_MOVED, compare, INDEX, isMovedFrom, isShown, kindOf, mergeIndex, Need, oldLayoutOf, plainLink, planCalls, readLiveIndex, readRecord, RECORD, recordTable, sameIndex, savedObject, sectionsOf, sha256, slugIn, storedText, SYNCED_FROM_CODE, Told, writeRecord } from './lib/publish-plan.mjs';
+
+// What each tag says: what was found, and what follows from it. Shown to the person as it stands, so nothing is filled in,
+// and none tells the reader what to do. "TAG.which" is a second statement for the same tag.
+const SAYS = Object.freeze({
+  ANCHORED: 'This step found the artifact this repo syncs to and read its record of an earlier sync, if it has one.',
+  PLANNED: 'The changes for this sync are worked out and written down. Nothing in this plan has been sent yet.',
+  'PLANNED.nothing': 'The artifact already holds this build, so there\'s nothing to send.',
+  CLEAN: 'The artifact holds this build.',
+  NOT_CLEAN: 'The artifact doesn\'t hold this build.',
+  NEEDS_ANSWERS: 'This sync needs to see what the artifact holds now, and that hasn\'t been saved yet.',
+  'NEEDS_ANSWERS.unusable': 'The artifact details Claude saved can\'t be used. They\'re malformed, belong to a different artifact, or don\'t say who the artifact is shared with.',
+  'NEEDS_ANSWERS.moved': 'The saved copy no longer matches the artifact. Either the artifact has changed since the copy was saved, or the copy isn\'t exact.',
+  'LINK.home': '.design-sync is a symbolic link. This sync doesn\'t read or write through symbolic links.',
+  'LINK.target': '.design-sync/artifact.json is a symbolic link. This sync doesn\'t read or write through symbolic links.',
+  'LINK.cacheParent': '.design-sync/.cache is a symbolic link. This sync doesn\'t read or write through symbolic links.',
+  'LINK.cache': '.design-sync/.cache/artifact is a symbolic link. This sync doesn\'t read or write through symbolic links.',
+  'LINK.send': '.design-sync/.cache/artifact/send is a symbolic link. This sync doesn\'t read or write through symbolic links.',
+  'LINK.calls': '.design-sync/.cache/artifact/calls is a symbolic link. This sync doesn\'t read or write through symbolic links.',
+  NO_TARGET: '.design-sync/artifact.json doesn\'t name an artifact.',
+  TWO_TARGETS: 'In .design-sync/artifact.json, the slug and the link name two different artifacts. This step read nothing from either one and sent nothing.',
+  'TWO_TARGETS.moved': '.design-sync/artifact.json, the projectId in the repo\'s config, and the saved answer from claude.ai/design about the move don\'t name one design system and one artifact. This step read nothing from any artifact and sent nothing.',
+  'TWO_TARGETS.unreadable': 'In .design-sync/artifact.json, the link isn\'t a readable artifact link, so it can\'t be checked against the slug. This step read nothing and sent nothing.',
+  NOT_A_WRITER: 'You can open this artifact but don\'t have edit access, so this sync can\'t publish to it.',
+  NOT_THE_OWNER: 'You have edit access to the artifact this repo syncs to but don\'t own it. This sync would publish this repo\'s design system there, and anyone who can open the artifact could see it. Nothing has been sent yet.',
+  'NOT_THE_OWNER.unknown': 'The details from claude.ai don\'t say who owns the artifact this repo syncs to. This sync would publish this repo\'s design system there, and anyone who can open the artifact could see it. Nothing has been sent yet.',
+  TITLE_WITHHELD: 'This artifact has no title, or its title has a hidden character, so right now only its owner can publish to it. Nothing is sent.',
+  'TITLE_WITHHELD.none': 'You have edit access to this artifact but don\'t own it, so right now this sync can\'t publish to it. Nothing is sent.',
+  SHARED_TOO_WIDELY: 'The artifact\'s sharing setting isn\'t one a sync publishes to. A sync publishes only to an artifact that\'s private, shared with specific people, or shared with your organization.',
+  NOT_A_DESIGN_SYSTEM: 'The artifact holds files but no design system.',
+  'NOT_A_DESIGN_SYSTEM.type': 'The artifact wasn\'t made from the Design System type.',
+  NO_HASH: 'There is no checksum from claude.ai for a file this sync would check or replace, so it can\'t be known whether that file has changed. Nothing is written over it.',
+  NO_VERDICT: 'There\'s no check result for this build.',
+  VERDICT_NOT_OK: 'This build was checked and didn\'t pass.',
+  CHANGED_SINCE_VERDICT: 'This build has changed since it was checked.',
+  LAYOUT_CHANGED: 'The files prepared for sending aren\'t as they were when they were prepared.',
+  CREDENTIAL_FOLDER: 'The files to send are inside a folder meant for credentials, like .ssh or .aws. This sync doesn\'t send files from inside those folders.',
+  RECORD_MOVED: 'The record in the artifact has changed since it was last read, and not through this sync. Most likely, the artifact was synced from another machine.',
+  LAYOUT_REFUSED: 'The build couldn\'t be prepared for sending, so there\'s nothing to publish.',
+  TYPE_FILE: 'The type this artifact was made from has its own files at paths a sync writes to. Those files can\'t be changed, so nothing is sent.',
+  EDITABLE: 'Right now, people can edit this design system on its claude.ai page. A sync makes that page read-only, and after that, the design system changes only through code and syncs.',
+  'EDITABLE.noIndex': 'Nothing marks this design system\'s claude.ai page as read-only, so people may be able to edit it there. A sync makes that page read-only, and after that, the design system changes only through code and syncs.',
+  NOT_FROM_A_SYNC: 'The artifact holds files that didn\'t come from a sync, and this sync would replace them.',
+  NOT_PLANNED: 'There\'s no plan for this sync to check the artifact against.',
+  'NOT_PLANNED.otherBuild': 'This build isn\'t the one the last plan was made for.',
+  INDEX_UNREADABLE: 'The design system\'s main file in the artifact can\'t be read, so nothing is written over it.',
+  INDEX_UNMARKED: 'The artifact\'s main file isn\'t a design system\'s main file, so nothing is written over it.',
+  MOVED_HERE: 'This design system was moved to Claude from claude.ai/design and still has its original file layout. This sync would give it the layout that design systems have in Claude, replacing some files and removing others. After that, its claude.ai page shows its components, colors and type as well as its files, stays read-only, and no longer offers to finish setting up. This can\'t be undone.',
+  'MOVED_HERE.unmatched': 'This design system was moved to Claude from claude.ai/design and still has its original file layout. Nothing shows that this repo synced to it there, so it isn\'t known which of its files came from a sync. This sync would replace the files at the paths it writes to, and leave every other file beside the new ones. After that, its claude.ai page shows its components, colors and type as well as its files, stays read-only, and no longer offers to finish setting up. This can\'t be undone.',
+  MOVED_FROM_ELSEWHERE: 'This design system was moved to Claude from claude.ai/design, but it isn\'t the one this repo synced to there. Nothing is written over it.',
+  NO_ROOM: 'The files the artifact holds now and this sync\'s new ones would together be more than an artifact can hold, so nothing is sent.',
+  EDITING_UNKNOWN: 'The design system\'s main file has an editing setting that this version of /design-sync doesn\'t recognize, so nothing is written over it.',
+  USAGE: 'This script doesn\'t recognize that command line.',
+  FAILED: 'This script hit an unexpected error.',
+});
+const EXIT = { ANCHORED: 0, PLANNED: 0, CLEAN: 0, NEEDS_ANSWERS: 3, USAGE: 2 }; // every other tag: 1
+const HOME = resolve('.design-sync');
+const CACHE = join(HOME, '.cache', 'artifact');
+// The listing is saved under one name or the other, and the name says which form it is in (lib/publish-forms.mjs).
+const SAVED = { listing: join(CACHE, 'listing.json'), listingText: join(CACHE, 'listing.txt'), listingFiles: join(CACHE, 'files.json'), index: join(CACHE, 'index.json'), record: join(CACHE, 'record.json') };
+const SEND = { folder: join(CACHE, 'send'), index: join(CACHE, 'send', 'design-system.json'), record: join(CACHE, 'send', '_ds_sync.json') };
+// The artifact's record and index as this run last read them, which saves the next anchor or plan reading them back.
+const KEPT_RECORD = join(CACHE, 'kept-record.json');
+const KEPT_INDEX = join(CACHE, 'kept-index.json');
+const TAKE_OVER = join(CACHE, 'take-over.txt');
+// Where Claude saves what claude.ai/design answered about the project this repo synced to, when it follows a move.
+const MOVED = join(CACHE, 'moved.json');
+// What the last take-over question was about, line by line. It records no yes: it only says what a code stands for.
+const ASKED_ABOUT = join(CACHE, 'take-over-lines.json');
+const STATE = join(CACHE, 'state.json');
+const MANIFEST = join(CACHE, 'manifest.txt');
+const ANCHOR = join(HOME, '.cache', 'remote-sync.json');
+const MAX_SAID = 20; // the most strings shown of one list under theirs; "more" counts the rest
+// Above this much text DATA says askFirst: Claude reads what it sends, at a cost in tokens that grows with it.
+const ASK_ABOVE_BYTES = 500_000;
+// What the artifact's page generates at a save and a sync never sends. A page that
+// was open when the system became read-only can have saved once more.
+const PAGE_WRITES = /^project\/(?:manifest\.json|api\/(?:icons|tokens)\.md|api\/(?:tokens|components|assets)\/[^/]+\.md)$/;
+const BYTES_A_TOKEN = 2; // roughly, for markup and minified script
+// base_version in every call after the first, until Claude puts in the version that the call before returned. It is
+// not the live version, so a call sent with it left in is refused, where an empty one might go unchecked.
+const NOT_YET_KNOWN = 'unknown';
+
+// Claude Code sends no file whose folder or name is one that credentials are kept under, and one refused file fails the
+// whole call. Its rules are many and it is the judge; these few of its folders get a plain answer before any call is written.
+const CREDENTIAL_FOLDERS = ['.ssh', '.aws', '.azure', '.gnupg', '.kube', '.docker', '.config/git', '.config/gh', '.config/gcloud', '.claude/state'];
+
+// Nothing at the path, or a file where one of its folders should be.
+const isAbsent = (error) => error?.code === 'ENOENT' || error?.code === 'ENOTDIR';
+
+// Anything but a regular file counts as no file: a link or a pipe planted at one of this script's paths is not read.
+function readOrNull(path) {
+  try { return lstatSync(path).isFile() ? readFileSync(path) : null; } catch (error) {
+    if (isAbsent(error)) return null;
+    throw error;
+  }
+}
+
+// Null only when nothing is at the path. Any other error is thrown: a path that cannot be checked might be a link.
+function statOrNull(path) {
+  try { return lstatSync(path); } catch (error) {
+    if (isAbsent(error)) return null;
+    throw error;
+  }
+}
+
+// A link committed to the repo at one of these paths would have this script, or Claude, read or write somewhere else.
+// Where Claude saves an answer, anything but a regular file goes, so that it can save there; and where this script keeps
+// what it sends, anything but a folder.
+function requireNoLinks() {
+  for (const [which, path] of Object.entries({ home: HOME, target: join(HOME, 'artifact.json'), cacheParent: join(HOME, '.cache'), cache: CACHE, send: SEND.folder, calls: join(CACHE, 'calls') })) {
+    if (statOrNull(path)?.isSymbolicLink()) throw new Told('LINK', { which });
+  }
+  for (const 

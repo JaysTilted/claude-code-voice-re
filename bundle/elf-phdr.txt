@@ -1,0 +1,87 @@
+
+Elf file type is EXEC (Executable file)
+Entry point 0x3611c80
+There are 25 program headers, starting at offset 928
+
+Program Headers:
+  Type           Offset             VirtAddr           PhysAddr
+                 FileSiz            MemSiz              Flags  Align
+  PHDR           0x00000000000003a0 0x00000000002003a0 0x00000000002003a0
+                 0x0000000000000578 0x0000000000000578  R      0x8
+  INTERP         0x0000000000000350 0x0000000000200350 0x0000000000200350
+                 0x000000000000001c 0x000000000000001c  R      0x1
+      [Requesting program interpreter: /lib64/ld-linux-x86-64.so.2]
+  LOAD           0x0000000000000000 0x0000000000200000 0x0000000000200000
+                 0x0000000000018000 0x0000000000018000  R      0x1000
+  LOAD           0x0000000000018000 0x000000000023a000 0x000000000023a000
+                 0x0000000000001000 0x0000000000001000  R      0x1000
+  LOAD           0x0000000000019000 0x0000000000a25000 0x0000000000a25000
+                 0x00000000010ab000 0x00000000010ab000  R      0x1000
+  LOAD           0x00000000010c4000 0x0000000001adc000 0x0000000001adc000
+                 0x0000000000255000 0x0000000000255000  R      0x1000
+  LOAD           0x0000000001319000 0x0000000001d36000 0x0000000001d36000
+                 0x00000000004b5aa0 0x00000000004b5aa0  R      0x1000
+  LOAD           0x00000000017ceb00 0x00000000021ecb00 0x00000000021ecb00
+                 0x0000000000000500 0x0000000000000500  R E    0x1000
+  LOAD           0x00000000017cf000 0x000000000310b000 0x000000000310b000
+                 0x0000000000c70000 0x0000000000c70000  R E    0x1000
+  LOAD           0x000000000243f000 0x000000000777e000 0x000000000777e000
+                 0x0000000000212000 0x0000000000212000  R E    0x1000
+  LOAD           0x0000000002651000 0x0000000007995000 0x0000000007995000
+                 0x0000000002bf14d0 0x0000000002bf14d0  R E    0x1000
+  LOAD           0x00000000052424d0 0x000000000a5874d0 0x000000000a5874d0
+                 0x000000000000cef8 0x000000000000db30  RW     0x1000
+  LOAD           0x000000000524f3c8 0x000000000a5953c8 0x000000000a5953c8
+                 0x0000000000023c38 0x000000000022fc00  RW     0x1000
+  LOOS+0xfb00002 0x0000000005273000 0x000000000a7c5000 0x000000000a7c5000
+                 0x000000000c883000 0x000000000c883000  R      0x1000
+  LOAD           0x0000000005273000 0x000000000a7c5000 0x000000000a7c5000
+                 0x0000000003490000 0x0000000003490000  R      0x1000
+  LOAD           0x0000000008703000 0x000000000dc55000 0x000000000dc55000
+                 0x0000000008f10000 0x0000000008f10000  R E    0x1000
+  LOAD           0x0000000011613000 0x0000000016b65000 0x0000000016b65000
+                 0x00000000004e3000 0x00000000004e3000  R      0x1000
+  TLS            0x00000000052424d0 0x000000000a5874d0 0x000000000a5874d0
+                 0x000000000000252c 0x0000000000003070  R      0x10
+  DYNAMIC        0x000000000524dfa0 0x000000000a592fa0 0x000000000a592fa0
+                 0x0000000000000220 0x0000000000000220  RW     0x8
+  GNU_RELRO      0x00000000052424d0 0x000000000a5874d0 0x000000000a5874d0
+                 0x000000000000cef8 0x000000000000db30  R      0x1
+  GNU_EH_FRAME   0x000000000179f3b0 0x00000000021bc3b0 0x00000000021bc3b0
+                 0x00000000000064e4 0x00000000000064e4  R      0x4
+  GNU_STACK      0x0000000000000000 0x0000000000000000 0x0000000000000000
+                 0x0000000000000000 0x0000000000c35000  RW     0x0
+  NOTE           0x000000000000036c 0x000000000020036c 0x000000000020036c
+                 0x0000000000000020 0x0000000000000020  R      0x4
+  NOTE           0x0000000000000390 0x0000000000200390 0x0000000000200390
+                 0x0000000000001008 0x0000000000001008  R      0x8
+  NOTE           0x0000000000001398 0x0000000000201398 0x0000000000201398
+                 0x0000000000000044 0x0000000000000044  R      0x4
+
+ Section to Segment mapping:
+  Segment Sections...
+   00     
+   01     .interp 
+   02     .interp .note.ABI-tag .note.bun .note.bun.build-id .note.gnu.build-id .dynsym .gnu.version .gnu.version_d .gnu.version_r .gnu.hash .hash .dynstr .rela.dyn .rela.plt .bun_trim 
+   03     .bun_trim 
+   04     .rodata 
+   05     .rodata 
+   06     .bun_aot .bun_features .bun_builtins .gcc_except_table .eh_frame_hdr .eh_frame .rodata 
+   07     .text 
+   08     .text 
+   09     .text 
+   10     .init .fini .plt .iplt .text 
+   11     .tdata .fini_array .init_array .data.rel.ro .dynamic .got .got.plt .relro_padding 
+   12     .tm_clone_table .data __DATA,__jsc_opcodes __DATA,__wtf_config .bss 
+   13     .bun 
+   14     
+   15     
+   16     
+   17     .tdata .tbss 
+   18     .dynamic 
+   19     .tdata .fini_array .init_array .data.rel.ro .dynamic .got .got.plt .relro_padding 
+   20     .eh_frame_hdr 
+   21     
+   22     .note.ABI-tag 
+   23     .note.bun 
+   24     .note.bun.build-id .note.gnu.build-id 

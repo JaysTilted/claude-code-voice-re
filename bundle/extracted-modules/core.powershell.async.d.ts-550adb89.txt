@@ -1,0 +1,124 @@
+# Cost-reduction search: how to structure it
+
+Guidance for running an eval-driven search whose central goal is **reducing cost** (at
+equal-or-better quality) for a Claude-powered app - typically during a migration from an
+older model and prompt to a current one. This is the procedure the hillclimb loop
+(`eval-hillclimb.md`) follows when the user's Step 1 goal is cost; it assumes there is an
+eval to measure quality against. Without one, use `shared/cost-optimization.md` instead - 
+the no-eval checklist (caching -> input trim -> agent-loop hygiene -> output -> batch -> effort ->
+model last). The lever order differs on purpose: with an eval you can *detect* that a
+stronger model at lower effort is the cheaper cell, so the model × effort walk comes early
+here; without one, a model swap is the riskiest change and belongs last. Where this file states a number, it
+reflects measured behavior on representative benchmark evals except where a
+practitioner report is noted as such, stated so you can anticipate the shape of
+results; always re-measure on the user's own eval.
+
+## The search order
+
+Work the levers in this order. Each position exists because running it later corrupts
+or wastes the steps in between.
+
+**Step 0 - Caching health: check first, re-verify after every lever change.**
+Caching is configuration, not a search lever - its health gates the accuracy of every
+cost measurement below, and its dominant failure mode is silent invalidation. Quick
+health check: cache breakpoints are set; the cached prefix contains no dynamic content;
+`cache_read_input_tokens` is nonzero in responses. Do not restate or re-derive caching
+design here - follow the skill's prompt-caching guidance (shared/prompt-caching.md
+in the shipped package; its load-bearing practices: re-verify cache health after
+every change, not just at setup; know what a healthy cache loop looks like in the
+usage fields; and when reads drop, hunt down the specific invalidator) - but
+re-run this health check after EVERY model or effort decision below. Two scoping facts matter for every
+step below: the cache is per-model, and on the Messages API the top-level effort shapes
+the rendered prompt. A mid-conversation change of the top-level effort can invalidate
+all or part of the cache (the **Effort Parameter** URL in `shared/live-sources.md`; a
+raw-API probe on a current top-tier model re-billed the full prefix on 3 of 3 effort
+switches and on none of 9 same-effort continuations). The per-message form keeps the
+cache on the models and `thinking` settings that accept it (the **Per-message Effort**
+URL). Reports from first-party product surfaces about keeping the cache do not transfer
+to API customers, because the serving path differs: check any such claim with an
+API-side probe. The upshot: a lever change silently converts a healthy cache into
+a cost regression that looks like model behavior, so re-verify cache health after every
+step of the model×effort walk (Step 2), not only at setup.
+
+**Step 1 - Audit the existing prompt and request config.**
+Dated prompt content and legacy request parameters corrupt every later comparison: in
+the harder arm of a measured migration (a heavily dated, extended prompt), the model
+upgrade alone moved accuracy barely at all while auditing the same prompt recovered
+more than ten times the gap; the milder arm of the same migration (lightly planted
+cruft) measured a ~2× gap, so the multiple scales with how dated the prompt is. A
+planted legacy thinking configuration (a dated budget-tokens shape) turned out to be
+rejected outright - field-level, on every current model, probe-verified - and had to
+be re-authored before any comparison could run at all; the period-correct form that
+does run everywhere inflates cost instead of crashing, which is worse, because nothing
+forces you to notice it. Newer models follow
+legacy scaffolding MORE literally, so a model swap judged under a dated prompt can
+mis-rank models - and can even *add* cost. The audit is cheap, runs once, and de-noises
+everything after it. Run `prompt-audit` (the procedure ships as
+shared/prompt-audit.md), and check request parameters against the current API
+surface (see the model-migration guide), before any measurement you intend to keep.
+
+**Step 2 - Model × effort: walk the staircase, don't sweep the grid.**
+The cheapest configuration is frequently a *stronger* model at *lower* effort: the
+stronger model tends to spend fewer tokens on the same task (a measured direction,
+not a fixed magnitude), so it can win on cost as well as score. That
+configuration is invisible to any procedure that fixes the model at default effort and
+then tunes effort - and a full factorial grid finds it only by paying for every cell,
+most of them in the expensive corner. Treat model × effort as one surface and search
+it with a *staircase walk*: lay the cells out with model tier on one axis and effort
+on the other. Cost rises with effort within each row - across tiers the measured
+cost bands can overlap (see the bottom-up exception below) - and quality rises
+(weakly) along both axes, so the cells that clear a pre-registered quality floor
+form an upper-right region, the cheapest acceptable cell sits near that region's
+lower-left boundary, and a monotone
+walk from the top-left corner traces that boundary in roughly (tiers + effort notches)
+cells instead of (tiers × effort notches) - and the cells it skips are the expensive
+corner. (On cheap evals the walk buys pre-registrable discipline more than dollars:
+one measured program's full grid cost ~$20 all-in.) Scope note: the "stronger model at lower effort" pattern is measured at list
+prices on ordinary-sized tasks and is benchmark-dependent - the walk verifies it on
+the user's own eval rather than assuming it.
+
+*Set up the grid.* Rows are model tiers ordered by capability; columns are effort
+notches (low -> high). Two regularities make the walk work, and one of them is the
+load-bearing assumption to name in the plan: within a row, cost rises with effort
+(measured in every row of both programs behind this guide); and at fixed effort,
+quality rises with tier (held in every measured pair - where it bends, the walk
+mis-prunes, which is part of what the registered confirm exists to catch). Quality
+along the *effort* axis is only weakly monotone - in one measured family the high
+notch drew below low on single-run screens (a tie within the measured ~±6 noise
+band, while costing 1.7× the tokens) - so the walk never leans on it. The frontier tier above the
+default top row, where one exists, sits *outside* the grid as an extension: it has
+repeatedly priced above the top row's medium cell (~7× the eventual winner in one
+measured migration), so treat it as a quality probe, not a cost candidate - the
+cost-plausibility screen below is the test that decides this per workload.
+
+*Round-0 diagnostic (before the grid spends anything).* From the baseline repeats
+already run for the noise bar, read two signals out of the transcripts: output-token
+share and turns per task. The third signal - effort sensitivity - costs one or two
+cheap cells on the *old* model at a different effort. Output-heavy, multi-turn, and
+effort-sensitive -> expect the winner near the top rows' low cells and budget repeats
+there. Input-heavy, single-shot, effort-flat -> the exception class, where per-token
+price dominates; the entry cell is the same, but expect to step down quickly and
+budget repeats for the bottom rows. The diagnostic sets where repeats get spent,
+never where the walk enters.
+
+*Cost-plausibility screen (what "cost-plausible" means).* Project each candidate
+tier's low cell from billing texture at matched effort - the tier's token prices
+times a low-effort texture, which the round-0 diagnostic already bought on the old
+model; if only the baseline's own-effort texture exists, discount it by the measured
+round-0 effort ratio before applying the bar. (This is rule 4's effort-matching
+requirement applied at screen time: a profile at a different effort overstates a low
+cell by roughly the effort ratio, and at the screen the overstatement lands on the
+silent-exclusion side.) A tier moves out to the above-grid extension only when the
+evidence is overdetermined: no projection within the documented error band brings
+its low cell in under the next tier down's medium cell - a bare point estimate
+cannot establish "can't"; measured projection errors have run ~2× optimistic and
+2.8× pessimistic - AND no measured or reported token-economy evidence suggests the
+tier closes that gap in this workload's regime (smarter tiers spend fewer tokens per task, but how much is regime- and
+pair-dependent, and the measured economies so far are single-draw readings - treat
+them as direction, not magnitude). The screen is one-sided by design: when in doubt the tier stays in
+the grid, because the walk makes inclusion errors cheap (the entry probe is that
+tier's cheapest cell, and a fail prunes a whole column) while exclusion errors are
+silent (only the on-fail extension trigger can catch one). Record the screen's
+verdict and its basis in the pre-registration.
+
+*Enter

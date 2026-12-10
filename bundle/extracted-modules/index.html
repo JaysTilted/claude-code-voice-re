@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>extracted-modules &mdash; Claude Code voice RE bundle</title>
+<style>
+:root { color-scheme: dark; --fv-bg:#090a0c; --fv-fg:#f3f4f6; --fv-muted:#8a919e; --fv-subtle:color-mix(in srgb, var(--fv-fg) 46%, transparent); --fv-wash:color-mix(in srgb, var(--fv-fg) 2.5%, transparent); --fv-wash-strong:color-mix(in srgb, var(--fv-fg) 5%, transparent); --fv-hairline:rgba(255,255,255,0.1); --fv-hairline-strong:color-mix(in srgb, var(--fv-fg) 18%, transparent); --fv-accent:#34d399; --fv-accent-soft:color-mix(in srgb, var(--fv-accent) 12%, transparent); --fv-accent-border:color-mix(in srgb, var(--fv-accent) 30%, transparent); --fv-font-sans:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; --fv-font-mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace; }
+*,*::before,*::after { box-sizing:border-box; margin:0; padding:0; }
+body { background:var(--fv-bg); color:var(--fv-fg); font-family:var(--fv-font-sans); font-size:13.5px; line-height:1.45; padding:28px 20px 40px; -webkit-font-smoothing:antialiased; }
+.fv-root { max-width:1060px; margin:0 auto; }
+.fv-eyebrow { font-size:10.5px; font-weight:600; letter-spacing:0.08em; text-transform:uppercase; color:var(--fv-muted); }
+h1 { font-size:18px; font-weight:650; letter-spacing:-0.025em; margin-top:3px; }
+.fv-sub { font-size:12px; color:var(--fv-muted); margin-top:3px; }
+.fv-back { display:inline-block; margin-top:10px; font-size:11.5px; color:var(--fv-accent); text-decoration:none; }
+.fv-back:hover { text-decoration:underline; }
+table { width:100%; border-collapse:collapse; margin-top:14px; font-size:12px; }
+th { text-align:left; font-size:10.5px; font-weight:600; letter-spacing:0.06em; text-transform:uppercase; color:var(--fv-muted); padding:6px 10px; border-bottom:1px solid var(--fv-hairline-strong); }
+th:last-child { text-align:right; width:90px; }
+td { padding:5px 10px; border-bottom:1px solid var(--fv-hairline); overflow-wrap:anywhere; }
+td:last-child { text-align:right; font-family:var(--fv-font-mono); font-size:10.5px; color:var(--fv-accent); white-space:nowrap; }
+td a { color:var(--fv-fg); text-decoration:none; font-family:var(--fv-font-mono); font-size:11px; }
+td a:hover { color:var(--fv-accent); }
+tr:hover td { background:var(--fv-wash); }
+.fv-num { font-variant-numeric:tabular-nums; }
+.fv-footer { margin-top:16px; font-size:10.5px; color:var(--fv-subtle); }
+</style>
+</head>
+<body>
+<div class="fv-root">
+  <div class="fv-eyebrow">Claude Code 2.1.340 voice RE</div>
+  <h1>extracted-modules/</h1>
+  <div class="fv-sub fv-num">197 files &middot; 7.2 MB</div>
+  <a class="fv-back" href="../../index.html">&larr; back to the RE bundle page</a>
+  <table>
+    <thead><tr><th>File</th><th>Size</th></tr></thead>
+    <tbody>
+<tr><td><a href="audio-capture.node">audio-capture.node</a></td><td class="fv-num">1.0 MB</td></tr>
+<tr><td><a href="classifiers-c9153b26.md">classifiers-c9153b26.md</a></td><td class="fv-num">1.0 MB</td></tr>
+<tr><td><a href="harness-audit-fb4c68d4.md">harness-audit-fb4c68d4.md</a></td><td class="fv-num">586.4 KB</td></tr>
+<tr><td><a href="levers-bf9c8109.md">levers-bf9c8109.md</a></td><td class="fv-num">512.0 KB</td></tr>
+<tr><td><a href="validate_palette.py-e6490235.txt.zst">validate_palette.py-e6490235.txt.zst</a></td><td class="fv-num">480.6 KB</td></tr>
+<tr><td><a href="message-threads-f62249bb.md">message-threads-f62249bb.md</a></td><td class="fv-num">384.0 KB</td></tr>
+<tr><td><a href="classifiers-c9153b26.md.zst">classifiers-c9153b26.md.zst</a></td><td class="fv-num">236.8 KB</td></tr>
+<tr><td><a href="harness-audit-fb4c68d4.md.zst">harness-audit-fb4c68d4.md.zst</a></td><td class="fv-num">168.5 KB</td></tr>
+<tr><td><a href="publish-plan.mjs-1e234564.txt">publish-plan.mjs-1e234564.txt</a></td><td class="fv-num">128.0 KB</td></tr>
+<tr><td><a href="causes-fbc62df7.md">causes-fbc62df7.md</a></td><td class="fv-num">128.0 KB</td></tr>
+<tr><td><a href="tool-use-fad3b56f.md">tool-use-fad3b56f.md</a></td><td class="fv-num">128.0 KB</td></tr>
+<tr><td><a href="message-threads-f62249bb.md.zst">message-threads-f62249bb.md.zst</a></td><td class="fv-num">99.2 KB</td></tr>
+<tr><td><a href="plugin-eval-quickref-e95bcd1b.md">plugin-eval-quickref-e95bcd1b.md</a></td><td class="fv-num">79.7 KB</td></tr>
+<tr><td><a href="SKILL-b7c46127.md">SKILL-b7c46127.md</a></td><td class="fv-num">67.2 KB</td></tr>
+<tr><td><a href="causes-fbc62df7.md.zst">causes-fbc62df7.md.zst</a></td><td class="fv-num">62.9 KB</td></tr>
+<tr><td><a href="profile_check-ab23c882.py">profile_check-ab23c882.py</a></td><td class="fv-num">56.1 KB</td></tr>
+<tr><td><a href="palette-0ca4b2f8.md">palette-0ca4b2f8.md</a></td><td class="fv-num">44.4 KB</td></tr>
+<tr><td><a href="publish-plan.mjs-1e234564.txt.zst">publish-plan.mjs-1e234564.txt.zst</a></td><td class="fv-num">43.5 KB</td></tr>
+<tr><td><a href="levers-bf9c8109.md.zst">levers-bf9c8109.md.zst</a></td><td class="fv-num">37.5 KB</td></tr>
+<tr><td><a href="previews.mjs-8fcda441.txt.zst">previews.mjs-8fcda441.txt.zst</a></td><td class="fv-num">36.0 KB</td></tr>
+<tr><td><a href="SKILL-b7c46127.md.zst">SKILL-b7c46127.md.zst</a></td><td class="fv-num">35.7 KB</td></tr>
+<tr><td><a href="handover-60f9574c.py">handover-60f9574c.py</a></td><td class="fv-num">34.8 KB</td></tr>
+<tr><td><a href="eval-audit-389e378a.md">eval-audit-389e378a.md</a></td><td class="fv-num">32.3 KB</td></tr>
+<tr><td><a href="previews.mjs-8fcda441.txt">previews.mjs-8fcda441.txt</a></td><td class="fv-num">32.0 KB</td></tr>
+<tr><td><a href="palette-0ca4b2f8.md.zst">palette-0ca4b2f8.md.zst</a></td><td class="fv-num">31.5 KB</td></tr>
+<tr><td><a href="profile_check-ab23c882.py.zst">profile_check-ab23c882.py.zst</a></td><td class="fv-num">31.3 KB</td></tr>
+<tr><td><a href="platform-availability-cb27ba51.md.zst">platform-availability-cb27ba51.md.zst</a></td><td class="fv-num">28.8 KB</td></tr>
+<tr><td><a href="platform-availability-cb27ba51.md">platform-availability-cb27ba51.md</a></td><td class="fv-num">28.1 KB</td></tr>
+<tr><td><a href="eval-audit-389e378a.md.zst">eval-audit-389e378a.md.zst</a></td><td class="fv-num">24.9 KB</td></tr>
+<tr><td><a href="txt.zst">txt.zst</a></td><td class="fv-num">24.8 KB</td></tr>
+<tr><td><a href="artifact-layout.mjs-68b61023.txt">artifact-layout.mjs-68b61023.txt</a></td><td class="fv-num">24.8 KB</td></tr>
+<tr><td><a href="SKILL-cf37e4b8.md.zst">SKILL-cf37e4b8.md.zst</a></td><td class="fv-num">24.4 KB</td></tr>
+<tr><td><a href="plugin-eval-quickref-e95bcd1b.md.zst">plugin-eval-quickref-e95bcd1b.md.zst</a></td><td class="fv-num">23.9 KB</td></tr>
+<tr><td><a href="handover-60f9574c.py.zst">handover-60f9574c.py.zst</a></td><td class="fv-num">23.9 KB</td></tr>
+<tr><td><a href="SKILL-4f49ab54.md.zst">SKILL-4f49ab54.md.zst</a></td><td class="fv-num">22.0 KB</td></tr>
+<tr><td><a href="SKILL-568d3533.md.zst">SKILL-568d3533.md.zst</a></td><td class="fv-num">21.6 KB</td></tr>
+<tr><td><a href="tool-use-c052175c.md">tool-use-c052175c.md</a></td><td class="fv-num">21.6 KB</td></tr>
+<tr><td><a href="examples-de26b79b.md.zst">examples-de26b79b.md.zst</a></td><td class="fv-num">21.2 KB</td></tr>
+<tr><td><a href="managed-agents-memory-047ff386.md.zst">managed-agents-memory-047ff386.md.zst</a></td><td class="fv-num">21.0 KB</td></tr>
+<tr><td><a href="prefix_diff-36d1de7c.py">prefix_diff-36d1de7c.py</a></td><td class="fv-num">20.9 KB</td></tr>
+<tr><td><a href="cost-hillclimb-d420dcfb.md.zst">cost-hillclimb-d420dcfb.md.zst</a></td><td class="fv-num">20.6 KB</td></tr>
+<tr><td><a href="prefix_diff-36d1de7c.py.zst">prefix_diff-36d1de7c.py.zst</a></td><td class="fv-num">20.6 KB</td></tr>
+<tr><td><a href="SKILL-4f49ab54.md">SKILL-4f49ab54.md</a></td><td class="fv-num">20.5 KB</td></tr>
+<tr><td><a href="SKILL-24154396.md.zst">SKILL-24154396.md.zst</a></td><td class="fv-num">20.4 KB</td></tr>
+<tr><td><a href="docs.mjs-0d218ce7.txt.zst">docs.mjs-0d218ce7.txt.zst</a></td><td class="fv-num">20.4 KB</td></tr>
+<tr><td><a href="bug-hunter-6c3a76dd.md.zst">bug-hunter-6c3a76dd.md.zst</a></td><td class="fv-num">20.1 KB</td></tr>
+<tr><td><a href="managed-agents-memory-047ff386.md">managed-agents-memory-047ff386.md</a></td><td class="fv-num">19.7 KB</td></tr>
+<tr><td><a href="SCHEMA-7cf439b0.md.zst">SCHEMA-7cf439b0.md.zst</a></td><td class="fv-num">19.5 KB</td></tr>
+<tr><td><a href="examples-de26b79b.md">examples-de26b79b.md</a></td><td class="fv-num">18.9 KB</td></tr>
+<tr><td><a href="opentelemetry-12c83ec5.md.zst">opentelemetry-12c83ec5.md.zst</a></td><td class="fv-num">18.6 KB</td></tr>
+<tr><td><a href="SKILL-cf37e4b8.md">SKILL-cf37e4b8.md</a></td><td class="fv-num">18.4 KB</td></tr>
+<tr><td><a href="tool-use-c052175c.md.zst">tool-use-c052175c.md.zst</a></td><td class="fv-num">17.3 KB</td></tr>
+<tr><td><a href="latency-optimization-843cf4d8.md.zst">latency-optimization-843cf4d8.md.zst</a></td><td class="fv-num">17.3 KB</td></tr>
+<tr><td><a href="package-build.mjs-8f134440.txt.zst">package-build.mjs-8f134440.txt.zst</a></td><td class="fv-num">17.1 KB</td></tr>
+<tr><td><a href="models-24fe297e.md.zst">models-24fe297e.md.zst</a></td><td class="fv-num">17.1 KB</td></tr>
+<tr><td><a href="look-973cfd22.md">look-973cfd22.md</a></td><td class="fv-num">17.1 KB</td></tr>
+<tr><td><a href="opentelemetry-12c83ec5.md">opentelemetry-12c83ec5.md</a></td><td class="fv-num">17.0 KB</td></tr>
+<tr><td><a href="SKILL-568d3533.md">SKILL-568d3533.md</a></td><td class="fv-num">16.8 KB</td></tr>
+<tr><td><a href="bug-hunter-6c3a76dd.md">bug-hunter-6c3a76dd.md</a></td><td class="fv-num">16.7 KB</td></tr>
+<tr><td><a href="search-91164586.md">search-91164586.md</a></td><td class="fv-num">16.2 KB</td></tr>
+<tr><td><a href="cost-hillclimb-d420dcfb.md">cost-hillclimb-d420dcfb.md</a></td><td class="fv-num">16.0 KB</td></tr>
+<tr><td><a href="artifact-plan.html-80a36a32.txt.zst">artifact-plan.html-80a36a32.txt.zst</a></td><td class="fv-num">15.7 KB</td></tr>
+<tr><td><a href="SKILL-a71d0623.md.zst">SKILL-a71d0623.md.zst</a></td><td class="fv-num">15.5 KB</td></tr>
+<tr><td><a href="search-91164586.md.zst">search-91164586.md.zst</a></td><td class="fv-num">15.5 KB</td></tr>
+<tr><td><a href="common.mjs-21a45017.txt.zst">common.mjs-21a45017.txt.zst</a></td><td class="fv-num">15.4 KB</td></tr>
+<tr><td><a href="hljsBundle.generated.min.js">hljsBundle.generated.min.js</a></td><td class="fv-num">14.8 KB</td></tr>
+<tr><td><a href="capture.mjs-9e2f2f8b.txt.zst">capture.mjs-9e2f2f8b.txt.zst</a></td><td class="fv-num">14.6 KB</td></tr>
+<tr><td><a href="docs.mjs-0d218ce7.txt">docs.mjs-0d218ce7.txt</a></td><td class="fv-num">14.4 KB</td></tr>
+<tr><td><a href="anthropicSans400.woff2.asset">anthropicSans400.woff2.asset</a></td><td class="fv-num">14.4 KB</td></tr>
+<tr><td><a href="2.asset">2.asset</a></td><td class="fv-num">14.4 KB</td></tr>
+<tr><td><a href="kernel.prelude.js-2f28a16b.txt.zst">kernel.prelude.js-2f28a16b.txt.zst</a></td><td class="fv-num">14.2 KB</td></tr>
+<tr><td><a href="SKILL-24154396.md">SKILL-24154396.md</a></td><td class="fv-num">14.1 KB</td></tr>
+<tr><td><a href="chart.umd.min.js">chart.umd.min.js</a></td><td class="fv-num">14.0 KB</td></tr>
+<tr><td><a href="look-973cfd22.md.zst">look-973cfd22.md.zst</a></td><td class="fv-num">13.8 KB</td></tr>
+<tr><td><a href="eligibility-3782484e.py.zst">eligibility-3782484e.py.zst</a></td><td class="fv-num">13.3 KB</td></tr>
+<tr><td><a href="managed-agents-onboarding-from-quickstart-6d810844.md.zst">managed-agents-onboarding-from-quickstart-6d810844.md.zst</a></td><td class="fv-num">13.1 KB</td></tr>
+<tr><td><a href="electron-8035775b.md.zst">electron-8035775b.md.zst</a></td><td class="fv-num">13.0 KB</td></tr>
+<tr><td><a href="managed-agents-self-hosted-sandboxes-87f68868.md.zst">managed-agents-self-hosted-sandboxes-87f68868.md.zst</a></td><td class="fv-num">12.9 KB</td></tr>
+<tr><td><a href="artifact-plan.html-80a36a32.txt">artifact-plan.html-80a36a32.txt</a></td><td class="fv-num">12.9 KB</td></tr>
+<tr><td><a href="latency-optimization-843cf4d8.md">latency-optimization-843cf4d8.md</a></td><td class="fv-num">12.7 KB</td></tr>
+<tr><td><a href="api-sign-in-1cb8a874.md.zst">api-sign-in-1cb8a874.md.zst</a></td><td class="fv-num">12.3 KB</td></tr>
+<tr><td><a href="kit-modules.js-8cdd80ef.txt.zst">kit-modules.js-8cdd80ef.txt.zst</a></td><td class="fv-num">12.2 KB</td></tr>
+<tr><td><a href="managed-agents-onboarding-from-quickstart-6d810844.md">managed-agents-onboarding-from-quickstart-6d810844.md</a></td><td class="fv-num">12.2 KB</td></tr>
+<tr><td><a href="core.powershell.async.d.ts-550adb89.txt.zst">core.powershell.async.d.ts-550adb89.txt.zst</a></td><td class="fv-num">12.1 KB</td></tr>
+<tr><td><a href="SCHEMA-7cf439b0.md">SCHEMA-7cf439b0.md</a></td><td class="fv-num">12.1 KB</td></tr>
+<tr><td><a href="tool-use-fad3b56f.md.zst">tool-use-fad3b56f.md.zst</a></td><td class="fv-num">12.1 KB</td></tr>
+<tr><td><a href="tune-b3a6ad1b.md.zst">tune-b3a6ad1b.md.zst</a></td><td class="fv-num">12.0 KB</td></tr>
+<tr><td><a href="tools-external.d.ts-42a2484d.txt.zst">tools-external.d.ts-42a2484d.txt.zst</a></td><td class="fv-num">11.7 KB</td></tr>
+<tr><td><a href="SKILL-33b2a6b3.md.zst">SKILL-33b2a6b3.md.zst</a></td><td class="fv-num">11.6 KB</td></tr>
+<tr><td><a href="prompt-audit-15030bbf.md.zst">prompt-audit-15030bbf.md.zst</a></td><td class="fv-num">11.5 KB</td></tr>
+<tr><td><a href="error-codes-dbd5d670.md.zst">error-codes-dbd5d670.md.zst</a></td><td class="fv-num">11.0 KB</td></tr>
+<tr><td><a href="managed-agents-client-patterns-05c93984.md.zst">managed-agents-client-patterns-05c93984.md.zst</a></td><td class="fv-num">10.9 KB</td></tr>
+<tr><td><a href="anthropic-cli-aedba8ef.md.zst">anthropic-cli-aedba8ef.md.zst</a></td><td class="fv-num">10.7 KB</td></tr>
+<tr><td><a href=".sh.zst">.sh.zst</a></td><td class="fv-num">10.6 KB</td></tr>
+<tr><td><a href="rm-stand-in-ea2dc1eb.sh.zst">rm-stand-in-ea2dc1eb.sh.zst</a></td><td class="fv-num">10.6 KB</td></tr>
+<tr><td><a href=".py.zst">.py.zst</a></td><td class="fv-num">10.5 KB</td></tr>
+<tr><td><a href="drop_block_probe-f7a130a7.py.zst">drop_block_probe-f7a130a7.py.zst</a></td><td class="fv-num">10.5 KB</td></tr>
+<tr><td><a href="managed-agents-secure-c68f6729.md.zst">managed-agents-secure-c68f6729.md.zst</a></td><td class="fv-num">9.9 KB</td></tr>
+<tr><td><a href="agent-design-fa62971c.md.zst">agent-design-fa62971c.md.zst</a></td><td class="fv-num">9.7 KB</td></tr>
+<tr><td><a href="layout-readme.mjs-826b617d.txt.zst">layout-readme.mjs-826b617d.txt.zst</a></td><td class="fv-num">9.7 KB</td></tr>
+<tr><td><a href="SKILL-463132ca.md.zst">SKILL-463132ca.md.zst</a></td><td class="fv-num">9.3 KB</td></tr>
+<tr><td><a href="artifact-layout.mjs-68b61023.txt.zst">artifact-layout.mjs-68b61023.txt.zst</a></td><td class="fv-num">9.3 KB</td></tr>
+<tr><td><a href="managed-agents-scheduled-deployments-0ea4f535.md.zst">managed-agents-scheduled-deployments-0ea4f535.md.zst</a></td><td class="fv-num">9.3 KB</td></tr>
+<tr><td><a href="make-colors.js-1f414b00.txt.zst">make-colors.js-1f414b00.txt.zst</a></td><td class="fv-num">9.2 KB</td></tr>
+<tr><td><a href="managed-agents-environments-c5b1b3cc.md.zst">managed-agents-environments-c5b1b3cc.md.zst</a></td><td class="fv-num">9.1 KB</td></tr>
+<tr><td><a href="leak-scan-canary.packed-13618d63.txt.zst">leak-scan-canary.packed-13618d63.txt.zst</a></td><td class="fv-num">9.0 KB</td></tr>
+<tr><td><a href="core.powershell.async.d.ts-550adb89.txt">core.powershell.async.d.ts-550adb89.txt</a></td><td class="fv-num">8.9 KB</td></tr>
+<tr><td><a href="kit-modules.js-8cdd80ef.txt">kit-modules.js-8cdd80ef.txt</a></td><td class="fv-num">8.7 KB</td></tr>
+<tr><td><a href="models-24fe297e.md">models-24fe297e.md</a></td><td class="fv-num">8.6 KB</td></tr>
+<tr><td><a href="publish-forms.mjs-91d78fec.txt.zst">publish-forms.mjs-91d78fec.txt.zst</a></td><td class="fv-num">8.4 KB</td></tr>
+<tr><td><a href=".min.js">.min.js</a></td><td class="fv-num">8.4 KB</td></tr>
+<tr><td><a href="emit.mjs-7951914b.txt.zst">emit.mjs-7951914b.txt.zst</a></td><td class="fv-num">8.3 KB</td></tr>
+<tr><td><a href="common.mjs-21a45017.txt">common.mjs-21a45017.txt</a></td><td class="fv-num">8.2 KB</td></tr>
+<tr><td><a href="remote-diff.mjs-be82483f.txt.zst">remote-diff.mjs-be82483f.txt.zst</a></td><td class="fv-num">8.2 KB</td></tr>
+<tr><td><a href="SKILL-a71d0623.md">SKILL-a71d0623.md</a></td><td class="fv-num">8.2 KB</td></tr>
+<tr><td><a href="tools-external.d.ts-42a2484d.txt">tools-external.d.ts-42a2484d.txt</a></td><td class="fv-num">8.1 KB</td></tr>
+<tr><td><a href="layout-cards.mjs-c07156b9.txt.zst">layout-cards.mjs-c07156b9.txt.zst</a></td><td class="fv-num">8.1 KB</td></tr>
+<tr><td><a href="electron-8035775b.md">electron-8035775b.md</a></td><td class="fv-num">8.1 KB</td></tr>
+<tr><td><a href="tune-b3a6ad1b.md">tune-b3a6ad1b.md</a></td><td class="fv-num">8.1 KB</td></tr>
+<tr><td><a href="google-cloud-anthropic-managed-4dd62a54.md.zst">google-cloud-anthropic-managed-4dd62a54.md.zst</a></td><td class="fv-num">8.0 KB</td></tr>
+<tr><td><a href="SKILL-d675f167.md.zst">SKILL-d675f167.md.zst</a></td><td class="fv-num">8.0 KB</td></tr>
+<tr><td><a href="customer-zdr-eligibility-30b96b53.md.zst">customer-zdr-eligibility-30b96b53.md.zst</a></td><td class="fv-num">7.8 KB</td></tr>
+<tr><td><a href="shell.prelude.js-006cdec2.txt.zst">shell.prelude.js-006cdec2.txt.zst</a></td><td class="fv-num">7.8 KB</td></tr>
+<tr><td><a href="managed-agents-webhooks-a23fb291.md.zst">managed-agents-webhooks-a23fb291.md.zst</a></td><td class="fv-num">7.7 KB</td></tr>
+<tr><td><a href="user-profiles-aed926cc.md.zst">user-profiles-aed926cc.md.zst</a></td><td class="fv-num">7.6 KB</td></tr>
+<tr><td><a href="tool-use-2fc91ae6.md.zst">tool-use-2fc91ae6.md.zst</a></td><td class="fv-num">7.6 KB</td></tr>
+<tr><td><a href="managed-agents-onboarding-3e04f975.md.zst">managed-agents-onboarding-3e04f975.md.zst</a></td><td class="fv-num">7.5 KB</td></tr>
+<tr><td><a href="live-sources-38a22aa3.md.zst">live-sources-38a22aa3.md.zst</a></td><td class="fv-num">7.4 KB</td></tr>
+<tr><td><a href="SKILL-715c5476.md.zst">SKILL-715c5476.md.zst</a></td><td class="fv-num">7.3 KB</td></tr>
+<tr><td><a href="source-storybook.mjs-7c03323b.txt.zst">source-storybook.mjs-7c03323b.txt.zst</a></td><td class="fv-num">7.1 KB</td></tr>
+<tr><td><a href="api-version-migration-bb01764e.md.zst">api-version-migration-bb01764e.md.zst</a></td><td class="fv-num">7.1 KB</td></tr>
+<tr><td><a href="lib-es2023.json-6c2f4b81.txt.zst">lib-es2023.json-6c2f4b81.txt.zst</a></td><td class="fv-num">7.1 KB</td></tr>
+<tr><td><a href=".md.zst">.md.zst</a></td><td class="fv-num">7.0 KB</td></tr>
+<tr><td><a href="README-18458fac.md.zst">README-18458fac.md.zst</a></td><td class="fv-num">7.0 KB</td></tr>
+<tr><td><a href="managed-agents-multiagent-5a4a6758.md.zst">managed-agents-multiagent-5a4a6758.md.zst</a></td><td class="fv-num">6.9 KB</td></tr>
+<tr><td><a href="validate_palette.js-d5f2cc09.txt.zst">validate_palette.js-d5f2cc09.txt.zst</a></td><td class="fv-num">6.8 KB</td></tr>
+<tr><td><a href="SKILL-26cc7793.md.zst">SKILL-26cc7793.md.zst</a></td><td class="fv-num">6.8 KB</td></tr>
+<tr><td><a href="SKILL-558b9a0c.md.zst">SKILL-558b9a0c.md.zst</a></td><td class="fv-num">6.8 KB</td></tr>
+<tr><td><a href="permissions_external-39003ea1.txt.zst">permissions_external-39003ea1.txt.zst</a></td><td class="fv-num">6.7 KB</td></tr>
+<tr><td><a href="README-9fa39165.md.zst">README-9fa39165.md.zst</a></td><td class="fv-num">6.4 KB</td></tr>
+<tr><td><a href="README-d3b24e77.md.zst">README-d3b24e77.md.zst</a></td><td class="fv-num">6.2 KB</td></tr>
+<tr><td><a href="measuring-51e6481e.md.zst">measuring-51e6481e.md.zst</a></td><td class="fv-num">6.0 KB</td></tr>
+<tr><td><a href="tool-use-d74c2c70.md.zst">tool-use-d74c2c70.md.zst</a></td><td class="fv-num">6.0 KB</td></tr>
+<tr><td><a href="css.mjs-0d869c37.txt.zst">css.mjs-0d869c37.txt.zst</a></td><td class="fv-num">5.9 KB</td></tr>
+<tr><td><a href="build-eval-45c92d2d.md.zst">build-eval-45c92d2d.md.zst</a></td><td class="fv-num">5.9 KB</td></tr>
+<tr><td><a href="bundle.mjs-7caa8db4.txt.zst">bundle.mjs-7caa8db4.txt.zst</a></td><td class="fv-num">5.9 KB</td></tr>
+<tr><td><a href="sdk-upgrade-2df1366e.md.zst">sdk-upgrade-2df1366e.md.zst</a></td><td class="fv-num">5.8 KB</td></tr>
+<tr><td><a href="preserved-thinking-migration-f98e8d17.md.zst">preserved-thinking-migration-f98e8d17.md.zst</a></td><td class="fv-num">5.8 KB</td></tr>
+<tr><td><a href="model-migration-6c610bbd.md.zst">model-migration-6c610bbd.md.zst</a></td><td class="fv-num">5.8 KB</td></tr>
+<tr><td><a href="sync-hashes.mjs-a0844915.txt.zst">sync-hashes.mjs-a0844915.txt.zst</a></td><td class="fv-num">5.5 KB</td></tr>
+<tr><td><a href="dts.mjs-59972049.txt.zst">dts.mjs-59972049.txt.zst</a></td><td class="fv-num">5.5 KB</td></tr>
+<tr><td><a href="managed-agents-outcomes-bad5446f.md.zst">managed-agents-outcomes-bad5446f.md.zst</a></td><td class="fv-num">5.4 KB</td></tr>
+<tr><td><a href="SKILL-c58be21e.md.zst">SKILL-c58be21e.md.zst</a></td><td class="fv-num">5.4 KB</td></tr>
+<tr><td><a href="README-8523f3e2.md.zst">README-8523f3e2.md.zst</a></td><td class="fv-num">5.3 KB</td></tr>
+<tr><td><a href="tool-use-a5448832.md.zst">tool-use-a5448832.md.zst</a></td><td class="fv-num">5.3 KB</td></tr>
+<tr><td><a href="color-formula-ec16c4a1.md.zst">color-formula-ec16c4a1.md.zst</a></td><td class="fv-num">5.3 KB</td></tr>
+<tr><td><a href="design-d30c0dab.md.zst">design-d30c0dab.md.zst</a></td><td class="fv-num">5.2 KB</td></tr>
+<tr><td><a href="tool-use-1d7912c6.md.zst">tool-use-1d7912c6.md.zst</a></td><td class="fv-num">5.0 KB</td></tr>
+<tr><td><a href="managed-agents-core-9af20c84.md.zst">managed-agents-core-9af20c84.md.zst</a></td><td class="fv-num">5.0 KB</td></tr>
+<tr><td><a href="README-28ce5e02.md.zst">README-28ce5e02.md.zst</a></td><td class="fv-num">5.0 KB</td></tr>
+<tr><td><a href="README-74802ac4.md.zst">README-74802ac4.md.zst</a></td><td class="fv-num">4.9 KB</td></tr>
+<tr><td><a href="resync.mjs-4ec2827e.txt.zst">resync.mjs-4ec2827e.txt.zst</a></td><td class="fv-num">4.9 KB</td></tr>
+<tr><td><a href="README-c729f2c2.md.zst">README-c729f2c2.md.zst</a></td><td class="fv-num">4.9 KB</td></tr>
+<tr><td><a href="reference-bc787344.md.zst">reference-bc787344.md.zst</a></td><td class="fv-num">4.7 KB</td></tr>
+<tr><td><a href="README-4a463831.md.zst">README-4a463831.md.zst</a></td><td class="fv-num">4.7 KB</td></tr>
+<tr><td><a href="managed-agents-api-reference-c078932b.md.zst">managed-agents-api-reference-c078932b.md.zst</a></td><td class="fv-num">4.6 KB</td></tr>
+<tr><td><a href="plugin-eval-e402f490.md.zst">plugin-eval-e402f490.md.zst</a></td><td class="fv-num">4.6 KB</td></tr>
+<tr><td><a href="layout-css.mjs-e70125e9.txt.zst">layout-css.mjs-e70125e9.txt.zst</a></td><td class="fv-num">4.6 KB</td></tr>
+<tr><td><a href="README-c6345bcf.md.zst">README-c6345bcf.md.zst</a></td><td class="fv-num">4.6 KB</td></tr>
+<tr><td><a href="layout-tokens.mjs-a43ca3fa.txt.zst">layout-tokens.mjs-a43ca3fa.txt.zst</a></td><td class="fv-num">4.5 KB</td></tr>
+<tr><td><a href="managed-agents-ffd8c358.md.zst">managed-agents-ffd8c358.md.zst</a></td><td class="fv-num">4.3 KB</td></tr>
+<tr><td><a href="compare.mjs-a74a95bb.txt.zst">compare.mjs-a74a95bb.txt.zst</a></td><td class="fv-num">4.3 KB</td></tr>
+<tr><td><a href="README-95a5aba8.md.zst">README-95a5aba8.md.zst</a></td><td class="fv-num">4.2 KB</td></tr>
+<tr><td><a href="managed-agents-tools-53ebeb71.md.zst">managed-agents-tools-53ebeb71.md.zst</a></td><td class="fv-num">4.1 KB</td></tr>
+<tr><td><a href="streaming-c344d88f.md.zst">streaming-c344d88f.md.zst</a></td><td class="fv-num">4.1 KB</td></tr>
+<tr><td><a href="managed-agents-overview-410c623c.md.zst">managed-agents-overview-410c623c.md.zst</a></td><td class="fv-num">4.0 KB</td></tr>
+<tr><td><a href="tool-use-concepts-d2f1fff2.md.zst">tool-use-concepts-d2f1fff2.md.zst</a></td><td class="fv-num">3.9 KB</td></tr>
+<tr><td><a href="package-validate.mjs-0faea755.txt.zst">package-validate.mjs-0faea755.txt.zst</a></td><td class="fv-num">3.9 KB</td></tr>
+<tr><td><a href="README-3e67ddbd.md.zst">README-3e67ddbd.md.zst</a></td><td class="fv-num">3.9 KB</td></tr>
+<tr><td><a href="SKILL-4f4d6441.md.zst">SKILL-4f4d6441.md.zst</a></td><td class="fv-num">3.9 KB</td></tr>
+<tr><td><a href="story-imports.mjs-37bcdccf.txt.zst">story-imports.mjs-37bcdccf.txt.zst</a></td><td class="fv-num">3.9 KB</td></tr>
+<tr><td><a href="claude-code.d.ts-60478957.txt.zst">claude-code.d.ts-60478957.txt.zst</a></td><td class="fv-num">3.8 KB</td></tr>
+<tr><td><a href="prompt-caching-cd681ea3.md.zst">prompt-caching-cd681ea3.md.zst</a></td><td class="fv-num">3.8 KB</td></tr>
+<tr><td><a href="anthropicSerif400.woff2.asset">anthropicSerif400.woff2.asset</a></td><td class="fv-num">3.8 KB</td></tr>
+<tr><td><a href="explain-7f1c912c.md.zst">explain-7f1c912c.md.zst</a></td><td class="fv-num">3.7 KB</td></tr>
+<tr><td><a href="SKILL-37e1ed1d.md.zst">SKILL-37e1ed1d.md.zst</a></td><td class="fv-num">3.7 KB</td></tr>
+<tr><td><a href="preview-rebuild.mjs-88e389b0.txt.zst">preview-rebuild.mjs-88e389b0.txt.zst</a></td><td class="fv-num">3.6 KB</td></tr>
+<tr><td><a href="managed-agents-onboarding-from-url-80da3828.md.zst">managed-agents-onboarding-from-url-80da3828.md.zst</a></td><td class="fv-num">3.6 KB</td></tr>
+<tr><td><a href="admin-api-8640e03f.md.zst">admin-api-8640e03f.md.zst</a></td><td class="fv-num">3.6 KB</td></tr>
+<tr><td><a href="latency_probe-db87bb05.py.zst">latency_probe-db87bb05.py.zst</a></td><td class="fv-num">3.5 KB</td></tr>
+<tr><td><a href="cost-optimization-860f1e68.md.zst">cost-optimization-860f1e68.md.zst</a></td><td class="fv-num">3.4 KB</td></tr>
+<tr><td><a href="streaming-55c51cbd.md.zst">streaming-55c51cbd.md.zst</a></td><td class="fv-num">3.4 KB</td></tr>
+<tr><td><a href="artifact-publish.mjs-c4d1c189.txt.zst">artifact-publish.mjs-c4d1c189.txt.zst</a></td><td class="fv-num">3.2 KB</td></tr>
+<tr><td><a href="component-schemas-f89214a8.md.zst">component-schemas-f89214a8.md.zst</a></td><td class="fv-num">3.0 KB</td></tr>
+<tr><td><a href="eval-hillclimb-94ba6732.md.zst">eval-hillclimb-94ba6732.md.zst</a></td><td class="fv-num">3.0 KB</td></tr>
+<tr><td><a href="managed-agents-events-f5876c6f.md.zst">managed-agents-events-f5876c6f.md.zst</a></td><td class="fv-num">3.0 KB</td></tr>
+<tr><td><a href="core.bash.async.d.ts-6ecbb55e.txt.zst">core.bash.async.d.ts-6ecbb55e.txt.zst</a></td><td class="fv-num">2.9 KB</td></tr>
+    </tbody>
+  </table>
+  <div class="fv-footer">Parsed out of the .bun section of the Bun standalone ELF. .zst files are zstd-compressed; .node is a native NAPI addon (audio-capture).</div>
+</div>
+</body>
+</html>

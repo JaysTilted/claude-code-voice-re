@@ -1,0 +1,141 @@
+#!/usr/bin/env node
+// Capture harness for matching self-contained previews (<Name>.html rendering
+// from _ds_bundle.js) against the repo's own storybook render - the fidelity
+// ground truth. This script captures the TWO TRUE IMAGES per story and pairs
+// them; it does NOT judge visual similarity and computes no similarity
+// heuristics (pixel diffs and text/font scores mislead whenever layout or
+// framing legitimately differs - the agent's eyes on the real screenshots are
+// the judge). Grading is the working agent's job: Read the sheet PNG
+// (storybook | preview), decide match/close/mismatch per story, and record it
+// in the grade file (see GRADE FILES below). The only verdicts this script
+// emits are factual: the story didn't render in storybook (sb-error), no
+// preview cell pairs with the story (unpaired), the cell threw (error).
+//
+// Per paired story it captures, at full native resolution:
+//   <out>/_screenshots/compare/raw/<base>__sb.png   storybook root screenshot
+//   <out>/_screenshots/compare/raw/<base>__ds.png   preview cell screenshot
+// and a sheet PNG per component (<out>/_screenshots/compare/<group>__<Name>.png,
+// storybook | preview per story; images are shrunk to fit - the raw/ PNGs are
+// the full-resolution authority when in doubt). Sheets and shots are transient
+// (package-build wipes <out>).
+//
+// ALL state is campaign-local and gitignored (.design-sync/.cache/compare/):
+//   <Name>.grade.json  the grading agent's verdicts (see GRADE FILES below)
+//   <Name>.json        capture facts - pairing, shot paths, srcSha,
+//                      spot-check anchors. Reconstructible.
+// Nothing is committed - CROSS-MACHINE carry-forward is derived from the
+// uploaded project instead (lib/remote-diff.mjs vs its _ds_sync.json):
+// a component unchanged vs the upload was already verified at upload time.
+//
+// LIFECYCLE - one invariant: grades follow the user's SOURCES. The grade
+// key is the build-stamped sourceKey (story files, owned preview source,
+// story set, preview-affecting config, committed forks - lib/sync-hashes.mjs).
+// Styling, bundle, and pipeline-internal churn (compiled bytes, generated
+// html, toolchain) never invalidate: artifact churn on source-stable
+// components is verified by a sampled [SPOT_CHECK], not wholesale re-grading.
+// - Grade key unchanged + fully graded match/close -> skipped outright
+//   ("carried forward"); no capture.
+// - Grade key changed -> recapture, grade cleared, re-grade from the fresh
+//   sheet. [STORY_CHANGED] marks the stories whose contract moved (an owned
+//   preview must be edited); without it, re-grading is usually all that's
+//   needed. Screenshot bytes are never compared - pixel jitter is irrelevant.
+// - [SPOT_CHECK]: full runs re-capture a couple of carried-forward
+//   components (grades kept) when shared inputs changed, so the lockstep
+//   assumption keeps earning trust. --spot-check N tunes it (0 disables);
+//   --spot-check-components A,B names the picks explicitly with the same
+//   semantics, and is honored on scoped runs too (the §7 step-4 audit).
+// - --force recaptures everything AND clears all grades (fresh verdicts) -
+//   for systemic re-verification, not casual sheet regeneration.
+//
+// GRADE FILES - written by the agent after Reading the images:
+//   {"stories": {"<story name>": {"verdict": "match|close|mismatch", "note": "..."}}}
+//
+// Safe for parallel subagents when scoped via --components to disjoint sets:
+// per-component outputs don't collide, and the aggregate report
+// (<out>/.compare-report.json, full runs only) is skipped.
+//
+// Usage:
+//   node storybook/compare.mjs --out ./ds-bundle \
+//     --storybook-static .design-sync/sb-reference \
+//     [--components Button,Tabs] [--max-stories 6] [--force] [--spot-check 2]
+//     [--spot-check-components Button,Tabs]
+
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { escapeHtml, exportName, hypothesisLine } from '../lib/common.mjs';
+import { KEY_RECIPE, gradeKeyFrom, renderHashFor, sbBaseShaFor } from '../lib/sync-hashes.mjs';
+import { serveDir } from './http-serve.mjs';
+
+const argv = process.argv.slice(2);
+const flag = (n, d) => { const i = argv.indexOf(`--${n}`); return i < 0 ? d : argv[i + 1]; };
+// Unconsumed argv is silently dead otherwise - `--components A B` runs only A.
+{
+  const VALUE_FLAGS = ['out', 'components', 'max-stories', 'storybook-static', 'spot-check', 'spot-check-components'];
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === '--force') continue;
+    if (argv[i].startsWith('--') && VALUE_FLAGS.includes(argv[i].slice(2))) { i++; continue; }
+    console.error(`(unrecognized argument "${argv[i]}" \u2014 ignored; multi-component scoping is comma-separated: --components A,B)`);
+  }
+}
+const OUT = flag('out') && resolve(flag('out'));
+const ONLY = flag('components') ? new Set(flag('components').split(',').map((s) => s.trim()).filter(Boolean)) : null;
+const SPOT_PICKS = flag('spot-check-components') ? flag('spot-check-components').split(',').map((s) => s.trim()).filter(Boolean) : [];
+const MAX_STORIES = Number(flag('max-stories', '6')) || 6;
+const FORCE = argv.includes('--force');
+if (!OUT || !existsSync(join(OUT, '.stories-map.json'))) {
+  console.error('usage: node storybook/compare.mjs --out <ds-bundle> --storybook-static <dir> [--components A,B]');
+  console.error('(requires <out>/.stories-map.json \u2014 run package-build.mjs first)');
+  process.exit(2);
+}
+const manifest = JSON.parse(readFileSync(join(OUT, '.stories-map.json'), 'utf8'));
+// A manifest stamped under a different recipe can't vouch for its keys -
+// drop them so every consumer below (key derivation, shim, capture-json
+// provenance) falls back to the render-contract keying, same as the other
+// recipe-gated consumers (remote-diff, preview-rebuild).
+if (manifest.keyRecipe !== KEY_RECIPE) for (const c of manifest.components ?? []) delete c.sourceKey;
+const SB = resolve(flag('storybook-static', manifest.storybookStatic ?? ''));
+if (!SB || !existsSync(join(SB, 'iframe.html'))) {
+  console.error(`[SB_REFERENCE_MISSING] ${SB || '(unset)'} has no iframe.html \u2014 build the reference storybook first (npx --no-install storybook build -o .design-sync/sb-reference) and pass --storybook-static.`);
+  process.exit(2);
+}
+
+const comps = manifest.components.filter((c) => c.stories.length && (!ONLY || ONLY.has(c.name) || SPOT_PICKS.includes(c.name)));
+// A valid pick must not mask a mistyped --components scope - [ZERO_MATCH]
+// checks the scope on its own before picks widen comps.
+if (ONLY && !comps.some((c) => ONLY.has(c.name))) {
+  console.error(`[ZERO_MATCH] none of ${[...ONLY].join(', ')} have stories in .stories-map.json`);
+  process.exit(2);
+}
+if (!comps.length) {
+  console.error(ONLY ? `[ZERO_MATCH] none of ${[...ONLY].join(', ')} have stories in .stories-map.json` : '[ZERO_MATCH] no components with stories \u2014 compare needs the storybook shape');
+  process.exit(2);
+}
+
+let pw;
+try { pw = await import('playwright'); }
+catch {
+  console.error('[NO_CHROMIUM] compare requires playwright \u2014 install playwright and chromium in .ds-sync as the setup steps in SKILL.md say');
+  process.exit(2);
+}
+
+const squash = (s) => String(s ?? '').replace(/[^a-z0-9]/gi, '').toLowerCase();
+
+// Input fingerprinting for the skip rule: BASE = the whole reference
+// storybook + everything shared in the bundle (by exclusion, so a new asset
+// dir is automatically covered - no list to maintain); per-component adds its
+// preview js, its component dir, and its story set. Hashing is IO-bound - a
+// second or two even for big builds, paid once per run. Same machine +
+// unchanged inputs => identical renders, so skipping capture is sound; any
+// instability (e.g. cross-machine sb rebuild) just forces a recapture, never
+// a stale verdict. Dot-entries are excluded everywhere: they're converter/
+// compare scratch that changes every run.
+function hashFile(h, p, label) {
+  h.update(label);
+  try { h.update(readFileSync(p)); } catch { h.update('\u2205'); }
+}
+function hashDir(h, dir, prefix, skip) {
+  let entries;
+  try { entries = readdirSync(dir, { withFileTypes: true }); } catch { h.update('\u2205'); return; }
+  for (const e of entries.sort((a, b) => (a.name < b.name ? -1 : 1))) {
+    if (e.name.startsWith('

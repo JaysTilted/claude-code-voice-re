@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="End-to-end reverse engineering of Claude Code 2.1.340 native voice mode (/voice dictation): trigger, NAPI audio capture, WebSocket streaming, tengu_compressed_whisper, prompt injection. Full bundle with 201 MB raw module graph.">
+<title>Claude Code Voice Mode — RE Bundle</title>
+<style>
+:root {
+  color-scheme: dark;
+  --fv-bg: #090a0c;
+  --fv-fg: #f3f4f6;
+  --fv-fg-secondary: color-mix(in srgb, var(--fv-fg) 76%, transparent);
+  --fv-muted: #8a919e;
+  --fv-subtle: color-mix(in srgb, var(--fv-fg) 46%, transparent);
+  --fv-surface: transparent;
+  --fv-wash: color-mix(in srgb, var(--fv-fg) 2.5%, transparent);
+  --fv-wash-strong: color-mix(in srgb, var(--fv-fg) 5%, transparent);
+  --fv-hairline: rgba(255,255,255,0.1);
+  --fv-hairline-strong: color-mix(in srgb, var(--fv-fg) 18%, transparent);
+  --fv-accent: #34d399;
+  --fv-accent-soft: color-mix(in srgb, var(--fv-accent) 12%, transparent);
+  --fv-accent-border: color-mix(in srgb, var(--fv-accent) 30%, transparent);
+  --fv-font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --fv-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --fv-radius: 8px;
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body {
+  width: 100%; max-width: 100%; overflow-x: hidden;
+  background: var(--fv-bg); color: var(--fv-fg);
+  font-family: var(--fv-font-sans); font-size: 13.5px; line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+body { padding: 28px 20px 40px; }
+.fv-root { width: 100%; max-width: 1060px; min-width: 0; margin: 0 auto; }
+svg { max-width: 100%; }
+.fv-num { font-variant-numeric: tabular-nums; }
+a { color: var(--fv-accent); }
+
+.fv-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; padding-bottom: 12px; border-bottom: 1px solid var(--fv-hairline); }
+.fv-eyebrow { font-size: 10.5px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--fv-muted); }
+.fv-title { font-size: 18px; font-weight: 650; letter-spacing: -0.025em; line-height: 1.2; margin-top: 3px; }
+.fv-subtitle { font-size: 12px; color: var(--fv-muted); margin-top: 3px; }
+.fv-status { display: inline-flex; align-items: center; gap: 7px; font-size: 11.5px; font-weight: 500; color: var(--fv-fg-secondary); padding: 4px 10px; border: 1px solid var(--fv-hairline); border-radius: 999px; white-space: nowrap; flex-shrink: 0; }
+.fv-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--fv-accent); box-shadow: 0 0 0 3px var(--fv-accent-soft); flex-shrink: 0; }
+
+.fv-dl-band { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--fv-hairline); }
+.fv-dl-btn { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border: 1px solid var(--fv-hairline-strong); border-radius: var(--fv-radius); text-decoration: none; color: var(--fv-fg); background: var(--fv-wash); transition: border-color .15s ease, background .15s ease; }
+.fv-dl-btn:hover { border-color: var(--fv-accent-border); background: var(--fv-accent-soft); }
+.fv-dl-btn.fv-dl-primary { border-color: var(--fv-accent-border); background: var(--fv-accent-soft); }
+.fv-dl-label { font-size: 12px; font-weight: 650; letter-spacing: -0.01em; }
+.fv-dl-meta { font-size: 10.5px; color: var(--fv-muted); font-variant-numeric: tabular-nums; }
+
+.fv-hero-band { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); border-bottom: 1px solid var(--fv-hairline); }
+.fv-hero-primary { padding: 14px 20px 14px 0; display: flex; flex-direction: column; justify-content: center; gap: 8px; }
+.fv-hero-caption { font-size: 11.5px; color: var(--fv-muted); }
+.fv-metric-rail { border-left: 1px solid var(--fv-hairline); display: grid; grid-template-columns: 1fr; }
+.fv-rail-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 9px 0 9px 20px; border-bottom: 1px solid var(--fv-hairline); }
+.fv-rail-row:last-child { border-bottom: none; }
+.fv-rail-label { font-size: 11.5px; font-weight: 500; color: var(--fv-muted); white-space: nowrap; }
+.fv-rail-value { font-size: 12.5px; font-weight: 650; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.fv-mono { font-family: var(--fv-font-mono); font-size: 10.5px; padding: 1px 5px; border-radius: 4px; background: var(--fv-wash-strong); color: var(--fv-fg-secondary); }
+
+.fv-section { padding: 13px 0; border-bottom: 1px solid var(--fv-hairline); }
+.fv-section:last-of-type { border-bottom: none; padding-bottom: 4px; }
+.fv-section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.fv-section-title { font-size: 13px; font-weight: 650; letter-spacing: -0.01em; }
+.fv-section-meta { font-size: 11px; font-variant-numeric: tabular-nums; color: var(--fv-muted); }
+
+.fv-cols-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.fv-col { padding-right: 18px; }
+.fv-col + .fv-col { padding-left: 18px; border-left: 1px solid var(--fv-hairline); padding-right: 0; }
+.fv-col-title { font-size: 12px; font-weight: 650; margin-bottom: 7px; }
+.fv-col-title .fv-accent-text { color: var(--fv-accent); }
+.fv-ledger { list-style: none; display: flex; flex-direction: column; gap: 5px; }
+.fv-ledger li { font-size: 11.5px; line-height: 1.4; color: var(--fv-muted); }
+.fv-ledger strong { color: var(--fv-fg); font-weight: 600; }
+
+.fv-evidence-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; row-gap: 5px; }
+.fv-ev-row { display: flex; align-items: baseline; gap: 8px; font-size: 11.5px; min-width: 0; }
+.fv-ev-off { font-family: var(--fv-font-mono); font-size: 10.5px; color: var(--fv-accent); white-space: nowrap; flex-shrink: 0; }
+.fv-ev-desc { color: var(--fv-muted); overflow-wrap: anywhere; }
+
+.fv-files { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; row-gap: 6px; }
+.fv-file { display: flex; align-items: baseline; gap: 8px; font-size: 11.5px; min-width: 0; }
+.fv-file-name { font-family: var(--fv-font-mono); font-size: 10.5px; color: var(--fv-fg); white-space: nowrap; flex-shrink: 0; }
+.fv-file-name a { color: var(--fv-fg); text-decoration: none; border-bottom: 1px dotted var(--fv-hairline-strong); }
+.fv-file-name a:hover { color: var(--fv-accent); border-bottom-color: var(--fv-accent-border); }
+.fv-file-size { font-family: var(--fv-font-mono); font-size: 10px; color: var(--fv-accent); white-space: nowrap; flex-shrink: 0; }
+.fv-file-desc { color: var(--fv-muted); overflow-wrap: anywhere; }
+
+details.fv-details { border-top: 1px solid var(--fv-hairline); margin-top: 10px; padding-top: 8px; }
+details.fv-details summary { cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; font-weight: 500; color: var(--fv-muted); user-select: none; }
+details.fv-details summary::-webkit-details-marker { display: none; }
+details.fv-details summary:hover { color: var(--fv-fg); }
+details.fv-details[open] .fv-chev { transform: rotate(90deg); }
+.fv-chev { transition: transform 0.15s ease; font-size: 11px; }
+.fv-details pre { margin-top: 8px; font-family: var(--fv-font-mono); font-size: 10.5px; line-height: 1.55; color: var(--fv-fg-secondary); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.fv-flow-node { fill: var(--fv-wash); stroke: var(--fv-hairline-strong); stroke-width: 1; }
+.fv-flow-title { fill: var(--fv-fg); font-size: 11.5px; font-weight: 650; font-family: var(--fv-font-sans); }
+.fv-flow-sub { fill: var(--fv-muted); font-size: 9.5px; font-family: var(--fv-font-sans); }
+.fv-flow-arrow { stroke: var(--fv-subtle); stroke-width: 1.25; fill: none; }
+.fv-flow-step { fill: var(--fv-subtle); font-size: 9px; font-family: var(--fv-font-mono); }
+
+.fv-footer { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 14px 0 0; border-top: 1px solid var(--fv-hairline); margin-top: 2px; font-size: 10.5px; color: var(--fv-subtle); }
+.fv-footer code { font-family: var(--fv-font-mono); font-size: 10px; overflow-wrap: anywhere; }
+
+@media (max-width: 700px) {
+  body { padding: 16px 12px 28px; }
+  .fv-hero-band, .fv-cols-2, .fv-evidence-grid, .fv-files { grid-template-columns: 1fr; }
+  .fv-dl-band { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fv-hero-primary { padding: 12px 0; }
+  .fv-metric-rail { border-left: none; border-top: 1px solid var(--fv-hairline); }
+  .fv-rail-row { padding-left: 0; }
+  .fv-col, .fv-col + .fv-col { padding: 10px 0; border-left: none; border-top: 1px solid var(--fv-hairline); }
+  .fv-col:first-child { border-top: none; padding-top: 0; }
+}
+</style>
+</head>
+<body>
+<div class="fv-root">
+  <div class="fv-header">
+    <div>
+      <div class="fv-eyebrow">REA reverse engineering</div>
+      <div class="fv-title">Claude Code 2.1.340: native voice mode</div>
+      <div class="fv-subtitle">/voice dictation end-to-end, from keypress to prompt. Bun ELF, 210 MB module graph, 149 modules extracted.</div>
+    </div>
+    <div class="fv-status"><span class="fv-dot"></span>RE verified</div>
+  </div>
+
+  <div class="fv-dl-band">
+    <a class="fv-dl-btn fv-dl-primary" href="bundle/claude-code-voice-re-bundle.zip">
+      <span class="fv-dl-label">&#8595; Download full bundle</span>
+      <span class="fv-dl-meta">zip &middot; 118 MB &middot; 215 files</span>
+    </a>
+    <a class="fv-dl-btn" href="report.md">
+      <span class="fv-dl-label">Read the full report</span>
+      <span class="fv-dl-meta">markdown &middot; 6 sections &middot; offsets cited</span>
+    </a>
+    <a class="fv-dl-btn" href="bundle/extracted-modules/">
+      <span class="fv-dl-label">Browse extracted modules</span>
+      <span class="fv-dl-meta">197 files &middot; 7.6 MB</span>
+    </a>
+    <a class="fv-dl-btn" href="bundle/bun-strings.txt">
+      <span class="fv-dl-label">Raw strings dump</span>
+      <span class="fv-dl-meta">txt &middot; 30 MB &middot; 1.48M lines</span>
+    </a>
+  </div>
+
+  <div class="fv-hero-band">
+    <div class="fv-hero-primary">
+      <svg viewBox="0 0 640 150" role="img" aria-label="Voice pipeline: trigger, capture, stream, whisper, inject">
+        <defs>
+          <marker id="fvArrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M0,0 L8,4 L0,8 Z" fill="var(--fv-subtle)"/>
+          </marker>
+        </defs>
+        <rect class="fv-flow-node" x="2" y="18" width="112" height="96" rx="7"/>
+        <text class="fv-flow-title" x="14" y="40">Trigger</text>
+        <text class="fv-flow-sub" x="14" y="60">ctrl+v or alt+v</text>
+        <text class="fv-flow-sub" x="14" y="76">/voice command</text>
+        <text class="fv-flow-sub" x="14" y="92">hold or tap</text>
+        <text class="fv-flow-step" x="14" y="132">0xba64e8</text>
+        <path class="fv-flow-arrow" d="M116,66 L130,66" marker-end="url(#fvArrow)"/>
+        <rect class="fv-flow-node" x="132" y="18" width="112" height="96" rx="7"/>
+        <text class="fv-flow-title" x="144" y="40">Capture</text>
+        <text class="fv-flow-sub" x="144" y="60">NAPI addon</text>
+        <text class="fv-flow-sub" x="144" y="76">arecord, SoX fallback</text>
+        <text class="fv-flow-sub" x="144" y="92">S16_LE PCM</text>
+        <text class="fv-flow-step" x="144" y="132">0x12865d3</text>
+        <path class="fv-flow-arrow" d="M246,66 L260,66" marker-end="url(#fvArrow)"/>
+        <rect class="fv-flow-node" x="262" y="18" width="112" height="96" rx="7"/>
+        <text class="fv-flow-title" x="274" y="40">Stream</text>
+        <text class="fv-flow-sub" x="274" y="60">WebSocket</text>
+        <text class="fv-flow-sub" x="274" y="76">KeepAlive chunks</text>
+        <text class="fv-flow-sub" x="274" y="92">audio chunk frames</text>
+        <text class="fv-flow-step" x="274" y="132">0xfe4c4d</text>
+        <path class="fv-flow-arrow" d="M376,66 L390,66" marker-end="url(#fvArrow)"/>
+        <rect class="fv-flow-node" x="392" y="18" width="112" height="96" rx="7"/>
+        <text class="fv-flow-title" x="404" y="40">Whisper</text>
+        <text class="fv-flow-sub" x="404" y="60">compressed whisper</text>
+        <text class="fv-flow-sub" x="404" y="76">interim promoted</text>
+        <text class="fv-flow-sub" x="404" y="92">at finalize</text>
+        <text class="fv-flow-step" x="404" y="132">0xe3181c</text>
+        <path class="fv-flow-arrow" d="M506,66 L520,66" marker-end="url(#fvArrow)"/>
+        <rect class="fv-flow-node" x="522" y="18" width="112" height="96" rx="7"/>
+        <text class="fv-flow-title" x="534" y="40">Inject</text>
+        <text class="fv-flow-sub" x="534" y="60">into prompt input</text>
+        <text class="fv-flow-sub" x="534" y="76">hold auto-submits</text>
+        <text class="fv-flow-sub" x="534" y="92">on key release</text>
+        <text class="fv-flow-step" x="534" y="132">0x14c1200</text>
+      </svg>
+      <div class="fv-hero-caption">Pipeline: keypress starts capture immediately, chunks stream live, transcript lands in the prompt input.</div>
+    </div>
+    <div class="fv-metric-rail">
+      <div class="fv-rail-row"><span class="fv-rail-label">Voice key</span><span class="fv-rail-value"><span class="fv-mono">ctrl+v</span></span></div>
+      <div class="fv-rail-row"><span class="fv-rail-label">Alt key</span><span class="fv-rail-value"><span class="fv-mono">alt+v</span></span></div>
+      <div class="fv-rail-row"><span class="fv-rail-label">Mode config</span><span class="fv-rail-value fv-num">hold, tap, off</span></div>
+      <div class="fv-rail-row"><span class="fv-rail-label">WS endpoint</span><span class="fv-rail-value fv-num">/api/ws/speech_to_text</span></div>
+      <div class="fv-rail-row"><span class="fv-rail-label">Model</span><span class="fv-rail-value fv-num">tengu_compressed_whisper</span></div>
+      <div class="fv-rail-row"><span class="fv-rail-label">Calls use</span><span class="fv-rail-value fv-num">opus, HostVoiceCall</span></div>
+    </div>
+  </div>
+
+  <div class="fv-section">
+    <div class="fv-section-head">
+      <div class="fv-section-title">Hold vs tap</div>
+      <div class="fv-section-meta fv-num">allow_voice_mode, 0x10366bd</div>
+    </div>
+    <div class="fv-cols-2">
+      <div class="fv-col">
+        <div class="fv-col-title"><span class="fv-accent-text">Hold</span>: push to talk</div>
+        <ul class="fv-ledger">
+          <li>Hold key to speak, <strong>release to submit</strong></li>
+          <li>Recording starts immediately on key-down</li>
+          <li>Release timer fallback for terminals without key-release events</li>
+          <li>Works in agent view too</li>
+        </ul>
+      </div>
+      <div class="fv-col">
+        <div class="fv-col-title">Tap: toggle</div>
+        <ul class="fv-ledger">
+          <li>Tap once to start, <strong>tap again to send</strong></li>
+          <li>Toggle timeout auto-finishes</li>
+          <li>Max-duration cap auto-finishes</li>
+          <li>Buffered chunks replay on a fresh connection</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <div class="fv-section">
+    <div class="fv-section-head">
+      <div class="fv-section-title">Evidence map</div>
+      <div class="fv-section-meta fv-num">byte offsets in bun-section.bin</div>
+    </div>
+    <div class="fv-evidence-grid">
+      <div class="fv-ev-row"><span class="fv-ev-off">0xba64e8</span><span class="fv-ev-desc">ctrl+v keybinding table</span></div>
+      <div class="fv-ev-row"><span class="fv-ev-off">0xd5070d</span><span class="fv-ev-desc">alt+v keybinding table</span></div>
+      <div class="fv-ev-row"><span class="fv-ev-off">0x12865d3</span><span class="fv-ev-desc">capture chain: NAPI, arecord, SoX, S16_LE</span></div>
+      <div class="fv-ev-row"><span class="fv-ev-off">0xc4f167</span><span class="fv-ev-desc">recorder flags: silenceDetection, arecordProbed</span></div>
+      <div class="fv-ev-row"><span class="fv-ev-off">0xfe4c4d</span><span class="fv-ev-desc">WS protocol: CloseStream, KeepAlive, voice-kept-text</span></div>
+      <div class="fv-ev-row"><span class="fv-ev-off">0xe3181c</span><span class="fv-ev-desc">tengu_compressed_whisper model</span></div>
+      <div class="fv-ev-row"><span class="fv-ev-off">0x14c1200</span><span class="fv-ev-desc">state machine: recording, inject transcript</span></div>
+      <div class="fv-ev-row"><span class="fv-ev-off">0x10366bd</span><span class="fv-ev-desc">allow_voice_mode: hold, tap, off</span></div>
+    </div>
+    <details class="fv-details">
+      <summary>voice_stream lifecycle log lines <span class="fv-chev">&#9656;</span></summary>
+      <pre>[voice_stream] Connecting to
+[voice_stream] WebSocket connected
+[voice_stream] Sending initial KeepAlive
+[voice_stream] Sending audio chunk:
+[voice_stream] Promoting unreported interim to final
+[voice_stream] Finalize resolved via
+[voice_stream] Sending CloseStream (finalize)
+[voice] Recording stopped chunks); replaying on fresh connection
+[voice] Final transcript assembled
+[voice] Injecting transcript (</pre>
+    </details>
+  </div>
+
+  <div class="fv-section">
+    <div class="fv-section-head">
+      <div class="fv-section-title">What's in the bundle</div>
+      <div class="fv-section-meta fv-num">under bundle/ &middot; or grab the zip</div>
+    </div>
+    <div class="fv-files">
+      <div class="fv-file"><span class="fv-file-name"><a href="bundle/bun-section.bin">bun-section.bin</a></span><span class="fv-file-size fv-num">201 MB</span><span class="fv-file-desc">raw .bun section from the 284 MB Claude Code 2.1.340 ELF &mdash; the entire embedded module graph</span></div>
+      <div class="fv-file"><span class="fv-file-name"><a href="bundle/extracted-modules/">extracted-modules/</a></span><span class="fv-file-size fv-num">7.6 MB</span><span class="fv-file-desc">197 parsed modules: audio-capture.node NAPI addon, capture.mjs, .zst docs, woff2 assets, chart.umd.min.js</span></div>
+      <div class="fv-file"><span class="fv-file-name"><a href="bundle/bun-strings.txt">bun-strings.txt</a></span><span class="fv-file-size fv-num">30 MB</span><span class="fv-file-desc">full strings dump with byte offsets, 1.48M lines</span></div>
+      <div class="fv-file"><span class="fv-file-name"><a href="bundle/voice-tokens.txt">voice-tokens.txt</a></span><span class="fv-file-size fv-num">479 KB</span><span class="fv-file-desc">unique voice-related tokens, 622 lines</span></div>
+      <div class="fv-file"><span class="fv-file-name"><a href="bundle/voice-strings-short.txt">voice-strings-short.txt</a></span><span class="fv-file-size fv-num">231 KB</span><span class="fv-file-desc">voice/dictation grep hits, 883 lines</span></div>
+      <div class="fv-file"><span class="fv-file-name"><a href="report.md">report.md</a></span><span class="fv-file-size fv-num">11 KB</span><span class="fv-file-desc">the full RE report: trigger, capture, transcription, injection, hold-vs-tap, agent-view</span></div>
+      <div class="fv-file"><span class="fv-file-name"><a href="bundle/evidence-bundle.json">evidence-bundle.json</a></span><span class="fv-file-size fv-num">8.2 KB</span><span class="fv-file-desc">REA evidence bundle</span></div>
+      <div class="fv-file"><span class="fv-file-name"><a href="bundle/inspect-summary.json">inspect-summary.json</a></span><span class="fv-file-size fv-num">3.7 KB</span><span class="fv-file-desc">REA inspect-artifact output</span></div>
+      <div class="fv-file"><span class="fv-file-name"><a href="bundle/elf-sections.txt">elf-sections.txt</a></span><span class="fv-file-size fv-num">7.6 KB</span><span class="fv-file-desc">readelf -S output</span></div>
+      <div class="fv-file"><span class="fv-file-name"><a href="bundle/elf-phdr.txt">elf-phdr.txt</a></span><span class="fv-file-size fv-num">4.8 KB</span><span class="fv-file-desc">readelf -l program headers</span></div>
+      <div class="fv-file"><span class="fv-file-name"><a href="bundle/extract_all.py">extract_all.py</a></span><span class="fv-file-size fv-num">5.7 KB</span><span class="fv-file-desc">the script that pulled 149 modules out of the .bun section</span></div>
+      <div class="fv-file"><span class="fv-file-name"><a href="bundle/parse_modules.py">parse_modules.py</a></span><span class="fv-file-size fv-num">3.2 KB</span><span class="fv-file-desc">module parser used for the analysis pass</span></div>
+      <div class="fv-file"><span class="fv-file-name"><a href="bundle/extract-output.json">extract-output.json</a></span><span class="fv-file-size fv-num">596 B</span><span class="fv-file-desc">extraction run output</span></div>
+      <div class="fv-file"><span class="fv-file-name"><a href="bundle/js-analysis.json">js-analysis.json</a></span><span class="fv-file-size fv-num">657 B</span><span class="fv-file-desc">JavaScript analysis output</span></div>
+    </div>
+  </div>
+
+  <div class="fv-footer">
+    <span>Source binary: <code>claude 2.1.340</code> (Bun standalone ELF, 284 MB) &middot; SHA256 <code>cbb5466c580f0d0dbff671571eba215867736d43af8e7b894446fd4393aac5b4</code></span>
+    <span>Extracted with REA (cli 7.1.0, skill v63) &middot; Dec 9, 2026</span>
+  </div>
+</div>
+</body>
+</html>

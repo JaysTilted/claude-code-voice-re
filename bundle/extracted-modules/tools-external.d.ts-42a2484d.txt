@@ -1,0 +1,53 @@
+# Claude Approvals: simplify and tune a policy file
+
+A reference file of the skill `claude-approvals`. Read `SKILL.md` first: everything there above "Workflow" binds here too. A section named in quotation marks that this file lacks stands there. `SKILL.md` and `references/...` count from the skill's folder, not from the repository.
+
+**Contents:** Simplify: procedure; Safe rewrites; Merging twin rules; Look safe, and are not; Show that it decides the same; Example: sharing through locals and use; Cost and speed: what costs what; What runs when; run: sequential or parallel; The levers, best first; reuse for cost; Review a policy.
+
+## Simplify: procedure
+
+The goal is a file that is easier to read and decides **exactly** what it decided before. Work from the lists below, not from judgment.
+
+1. **Read every policy file and classifier folder.** Locals and `nested: inherit` rules reach the files below. A file without `version: 1` is not covered by this skill: say so, and change nothing in it unasked.
+2. **Collect candidates,** most repeated first. Anything in no list below belongs with "Look safe, and are not".
+3. **Apply the safe rewrites,** one kind at a time, all through the file. Then merge twin rules where every condition holds. A clean-up that leaves the repetition is not done.
+4. **Show sameness.** If you cannot show it for a rewrite, take it back.
+5. **Report:** whether, as far as you could check, the new file decides every pull request as the old one did, and whether that rests on a check you ran or on reasoning alone; size before and after; which classifiers will run again on open pull requests; each thing the user suggested and you did not do, and what it would have changed. List apart what looks like a **bug in the policy** (a rule with no effect, a pattern that matches nothing), as a question: fixing it changes decisions.
+
+## Safe rewrites
+
+- `seats: [{ count: 2, from: humans }]` to `seats: 2`; `seats: []` to `seats: 0`; `from: [humans]` to `from: humans`; `[humans, bots]` to `everyone`. In an override, keep the set (`{ count, from }`) where the rule's own `seats` names people or teams or has a `"!"` item: a bare number there draws a warning.
+- Delete a written default (`mode: enforce`, `nested: overwrite`, `run: sequential`; on a rule `if: true`, `override: []`, `advisory: []`) only on a rule with no `use`, and only where the top of the file writes no other value for that key. Under `use`, an `if`, `override` or `advisory` written in place replaces the used local's: deleting it brings the local's back.
+- Move `run`, `nested` or `mode: observe` once to the top only where **every** rule has it and none writes another value. A rule without it would change too: with `run: parallel`, for example, it would start and pay for all its classifiers at once.
+- Delete an override that can never be chosen: its condition is that of an override **above it in the same rule**, alone or with more joined by `AND` (`"claude/code_review = pass AND pr/diff_lines <= 20"` below `"claude/code_review = pass"`). Only where it asks no more than that one and the rule's own verdict, has no `reuse` or `findings` (written or through `use`), names each classifier with the same inputs or `level`, and is not the only place naming a classifier or `level`. A "cannot tell" warning is then expected: say so.
+- In an override, delete a field that repeats the rule's own, keeping at least one of `verdict`, `reuse`, `findings`. Never delete the override; leave `findings` alone. In a local: only if every rule using it says the same.
+- Flow to block style or back; parentheses around a single comparison removed; quotes added, never removed.
+- A repeated list, set, or shared `verdict` and `override` moved into `locals` and brought in as `"@name"` or `use: ["@name"]`. The name must be new in this file and in the files above and below. A map takes `verdict`, `override`, `if`, `paths`, `reuse`, `advisory`, `findings`; not `purpose`, `mode`, `nested` or `run`.
+- A local used once written out in place; an unused local deleted. Only where no policy file below names it: that file would be refused.
+- Comments changed or deleted; commented-out rules deleted.
+- A pattern or login twice in one list, once deleted. Not on a rule that names a `repo/` classifier.
+
+## Merging twin rules
+
+Rules of one file that differ **only** in `paths` and `purpose` can become one. Compare them after the safe rewrites: `from: [x]` and `from: x` are the same, and so are the same sets in another order. Merge only where **all** hold:
+
+1. No twin reads a count (`pr/files_...`, `rule/files_...`), has a `reuse` key, or a `"!"` item in its `paths`.
+2. No **other** rule that can apply to the same pull requests reads `pr/files_changed` or `rule/files_changed`, except exactly `"rule/files_changed = pr/files_changed"`: a file moved between twins counts as two files before and one after.
+3. They agree in `mode`, `nested`, `run`, `if`, `verdict`, `override`, `advisory` and `findings`, and name no `repo/` classifier.
+
+If one fails, do not merge: share the verdict and overrides through `locals` and `use` (see the example), and say which condition failed.
+
+**A cost to name.** A `repo/` classifier is asked with the rules that name it and match the pull request: their order, `purpose` and `paths`. A new order or `purpose` among those rules ends its stored results on that pull request: it runs again, billed, when next judged, and may give another result. Changing only `paths` mostly makes it run, perhaps for the first time, where that moves one of the pull request's changed files onto or off a rule naming it. It can also run again elsewhere, as on an older stored result or one that `reuse` kept, so promise no saving. Say the cost, and that a result may change.
+
+## Look safe, and are not
+
+Besides "Edits that look stricter or harmless":
+
+- Deleting a `"!path"` item because another rule handles that path: the broad rule now holds there too.
+- Deleting a rule whose `if` is never true: a file only it covers goes from a red check to nobody asked to review it.
+- `[{ count: 1, from: a }, { count: 1, from: b }]` to `[{ count: 2, from: [a, b] }]`: two people from team a alone now pass.
+- `reuse: { seats: C }` to `reuse: C`: the short form can also keep every classifier result the rule reads. Deleting a rule's `reuse` because another rule has one, or the reverse: each rule has its own say.
+- Adding, widening, moving or deleting a `findings` list (who may close a finding by resolving its thread):
+  - Where a condition asks for less on `.severity` (the worst open finding) or on Code Review's `= pass`, or a stricter verdict hangs on its `= fail`, whoever a list lets in can resolve threads and get that at once, nothing fixed and no new review (the answer turns only where the lists let them in on every changed file under a rule that compares it, so taking `nobody` off a sensitive path also frees the pull requests that change it beside other files). On Code Review's own threads `bots`, `everyone` and `bot:claude` let in every Claude session that resolves under Claude's Apps: say so, and offer `"!bot:claude"` beside them (for `everyone`, `[humans, bots, "!bot:claude"]`).
+  - Each list only narrows the others: deleting one beside another lets more accounts in.
+  - **Code Review's list, where a condition in any policy file compares its answer** (`= pass`, `= fail`, `!=`), whether or not another reads its `.severity`: with no list of its on a file, no new resolve by a person there lowers `.severity`, and where an enforced rule reads `claude/code_review`, none turns its `fail` into `pass`. Count on that only where an enforced rule with a `verdict` and a condition on its `= pass`, `= fail`, `!=` or `.severity`, a `reuse` line's too (holding its list is not reading it), matches the file, has no `if` of its own and stands in the policy file that would decide there if every rule's `if` held; else promise nothing. So an edit that leaves a file with no list of its, by deleting a list or moving it to other `paths`, **gets the guard, whichever case holds**: for Code Review it changes nothing where no resolve counts, and it keeps the review rules shut where a resolve can count. So does an edit that takes a narrow list off a file that a wider list 

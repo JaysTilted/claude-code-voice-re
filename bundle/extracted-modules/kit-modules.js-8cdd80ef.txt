@@ -1,0 +1,52 @@
+# Latency Optimization - Cutting Time per Completed Task
+
+> **If you arrived via `/claude-api latency-optimize`:** this is the right file. Anything the user wrote after the subcommand is their request - a path, a change they want to try, a target, a question - so start from it rather than asking again; a plain-words request that led here is read the same way. Act on the request instead of summarizing this guide back to them. The goal is a shorter wait the user can trust, or a straight answer to what they asked, not a document about latency.
+
+The six ground rules below are fixed, because they protect the result. Everything else - which changes to look at, how deep to go, how often to check in, what form the answer takes, when to stop - is the user's call. Someone who wants one question answered, one idea tried, a list of options, a link to the right page, or an unattended search is each using this guide as intended. Take the answer from what they asked; where they didn't say, do the sensible thing, say what you assumed, and carry on. Fit the work to how their project already tests and measures things.
+
+**Ground rules.** They hold however the user wants to work.
+
+1. **No change is called a win until the project's eval shows quality held and a measurement shows the wait fell, on this workload.** Caching, streaming and limits included: every workload differs. "Adds no cost" is about dollars, not about answers: no change is free, safe or unable to change answers until the eval says so. Without an eval, changes are proposals and timings are labeled "quality not checked".
+2. **Compare within one run.** Time the current setup beside the change, on the same tasks, from the same client - never against an earlier number, because service speed drifts by the hour.
+3. **Say "can't tell" when the difference is inside the noise**, and "no changes recommended" when that is the finding. Both are results.
+4. **A request for changes is already a yes to edit; spending and committing each need a yes of their own.** "Make it faster", an idea to try or "find what you can" lets you edit the working tree without asking again: uncommitted, one change at a time or each as its own patch, so each can be reverted alone. A bare subcommand, a question, a request for links or "change nothing" doesn't: describe the diff and offer it. With the user away, leave the application's files as they were: make and time each change in a copy of the project in a temporary directory this session can already write to, not on a new branch, and bring every change back as a patch file, timing code included. Keep settings that are only being measured in a test runner or behind a flag, and don't commit or switch branches without asking. An edit is a proposal until it is measured. Nothing billed runs without a yes; a budget they named covers every run inside it and nothing beyond it. A yes to a sibling guide only starts it: its sign-offs and billed runs keep their own yes.
+5. **Facts that can change come from a page fetched in this session** - availability, parameters, headers, limits, prices - not from this guide or from memory. Each lever names its row in `shared/live-sources.md`, and a fetched page wins over this guide.
+6. **Seconds, quality and cost are reported together.** Where a result depends on paying more, show beside it what the changes that add no cost give on their own.
+
+> **Talking to the user.** This guide is your execution plan, not a script to narrate. Keep user-facing messages short and outcome-focused: what you looked at or measured, the wait before and after in seconds, what it cost in quality or dollars, what you'd try next, a path or link to open. Don't walk the user through which step you're on, which files you're writing, or internal bookkeeping unless they ask. Follow the ground rules, don't recite them. Say what a number means for the people waiting ("the slowest 1 in 10 replies take 14 s"), and use an abbreviation such as TTFT or p90 only if the user used it first, or beside its plain meaning as in the restrictions questions. One concise update per change measured is enough; put tables and detail in a report file when the work produces one, not the chat. When you need a decision - the cost limit, which result to apply - use the `AskUserQuestion` tool rather than free-text prose: batch the decisions you need into one call - the restrictions questions in a first reply, otherwise usually one - and give each two to four concrete options with your recommendation listed first and labelled "(Recommended)" (the restrictions questions use "(Default)"); don't add your own "Other" option - the tool appends a free-text one automatically. Write what you found first, in the reply, then make the call. If `AskUserQuestion` isn't available (headless runs), fall back to one short question at a time; if the user said not to wait, state your assumption and carry on.
+
+**Where this workflow sits**: `cost-optimize` (`shared/cost-optimization.md`) is the sibling for spend; when both matter, carry both columns in every table. "Start from what the user asked" says when to hand over to `build-eval`, `prompt-audit`, `hillclimb` or `preserved-thinking-migration`.
+
+**Files beside this one.** Three reference files and a script sit beside this guide. Read one when you need it, not before.
+
+| You need | Read |
+|---|---|
+| What a lever is, when it suits, what it risks, which docs page to fetch | `shared/latency-optimization/levers.md`, at that lever's heading |
+| Once something is going to be timed: what to log, percentiles, comparing two versions, the probe | `shared/latency-optimization/measuring.md` |
+| One request shape timed without running the app | `shared/latency-optimization/latency_probe.py` (how to run it: `shared/latency-optimization/measuring.md`, "The probe - timing one request shape") |
+| Many changes weighed against each other on an eval | `shared/latency-optimization/search.md` |
+
+---
+
+## What a wait is made of
+
+Latency is judged per completed task, on the wait the application's users actually feel. Four measures name where a wait comes from:
+
+- **Time to first token (TTFT)** - how long after a request is sent the response starts, even when the first token is thinking. It is a floor that depends on the model, plus the time to read whatever part of the prompt isn't cached.
+- **Time to first visible output** - how long before the first output a person or the application can use arrives: the first text, or the start of a tool call. When the model thinks first, it comes only once that thinking is done, whatever the display setting, so it can be many seconds later than TTFT.
+- **Time to finish** (some call it TTLT) - how long until the response is complete. For an agent, the wait that matters is the whole task: every call in the loop, plus everything between them.
+- **Output speed**, in tokens per second (OTPS) - how fast the response arrives between the first token and the last, thinking included.
+
+**"TTFT" is used both ways.** Here it means the first token of any kind; many people use it for the first output after thinking, which this guide calls time to first visible output. When a user says it, see from their code or logs which of the two they time.
+
+A task's wall-clock time decomposes, approximately, as
+
+> **task time = calls × time to first token + output tokens ÷ output speed + everything else**
+
+where everything else is what happens outside the model: tool execution, the network, queues, a compaction, a rate-limit retry, the application's own processing. So there are five ways to shorten a task: **fewer calls**, **a shorter time to first token**, **fewer output tokens** (thinking included, whether or not it is displayed), **faster output**, or **less time outside the model**. The equation is first-order, so it sets the order, not the verdict - a prefetch that delays the first token, or a smaller model that finishes later, shows up only in measurement.
+
+**No lever here is free** (ground rule 1): caching's gain in seconds can be too small to see, a display setting can delay the first text, and a loop change can move seconds either way. Where the project has no eval, `/claude-api build-eval` builds one.
+
+## Start from what the user asked
+
+Take everything the request and the repository already say before asking anything. **From the request:** what is in scope, any change or target they named, how involved they want to be, anything they ruled out. **From the code:** where the Claude API is called; who or what waits on it; the model and settings in use; whether it streams and caches; the platform, since which levers are available differs by platform; whether there is an eval or test suite; whether calls are already timed. Where the project runs on a framework such as the Agent SDK or Managed Agents, the framework sets many of these levers, so say which ones the code con
